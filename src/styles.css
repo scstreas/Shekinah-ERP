@@ -801,3 +801,26 @@ select, textarea { font: inherit; }
   .tab-bar button { flex: 1 0 auto; }
   .employee-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Leave and substitutes */
+.leave-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.tab-bar + [role="tabpanel"] { margin-top: 18px; }
+.leave-heading { margin-top: 24px; }
+.leave-sections { padding-top: 14px; }
+.stack-field select, .panel-heading select { min-width: 0; height: 46px; padding: 0 10px; border: 1px solid #cfd6e0; border-radius: 9px; background: var(--white); color: var(--ink); font-size: 1rem; font-weight: 500; }
+.leave-table { min-width: 620px; }
+.leave-table td { vertical-align: top; }
+.leave-table td small.leave-warning { color: #8d332d; }
+.leave-actions .text-button { margin-left: 10px; }
+.leave-date { width: 200px; margin-top: 10px; }
+.leave-editor { margin-top: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
+.leave-details { margin-top: 8px; }
+.leave-details summary { cursor: pointer; font-weight: 800; font-size: .84rem; }
+.leave-type { margin: 0; padding: 12px 0; border-bottom: 1px solid #eeefea; }
+.leave-guide div { padding: 10px 0; border-bottom: 1px solid #eeefea; }
+.leave-guide dt { font-weight: 800; font-size: .9rem; }
+.leave-guide dd { margin: 2px 0 0; color: var(--muted); font-size: .85rem; }
+.stat-row small { color: var(--muted); font-size: .75rem; }
+.leave-stack .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 560px) { .holiday-form.leave-type .stack-field, .leave-form .holiday-form .stack-field { width: 100%; } .leave-table { min-width: 500px; } }
+.leave-stack .payroll-table-wrap { position: relative; }

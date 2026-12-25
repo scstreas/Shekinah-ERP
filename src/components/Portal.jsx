@@ -1,28 +1,18 @@
 import { useState } from 'react'
-import { BadgeCheck, CalendarOff, ClipboardCheck, Clock3, LogOut, Smartphone, Users } from 'lucide-react'
+import { CalendarDays, CalendarOff, ClipboardCheck, Clock3, LogOut, Smartphone, Users } from 'lucide-react'
 import { SchoolBrand } from './Brand.jsx'
 import MyTime from './MyTime.jsx'
 import AdminView from './AdminView.jsx'
 import Holidays from './Holidays.jsx'
 import Employees from './Employees.jsx'
-
-function ExemptNotice() {
-  return (
-    <section className="dashboard-card">
-      <div className="empty-state">
-        <div className="empty-icon"><BadgeCheck size={26} aria-hidden="true" /></div>
-        <h3>No timecard needed</h3>
-        <p>Your position is exempt, so you don’t need to enter weekly timecards. If this doesn’t look right, please contact the school office.</p>
-      </div>
-    </section>
-  )
-}
+import Leave from './Leave.jsx'
+import LeaveAdmin from './LeaveAdmin.jsx'
 
 export default function Portal({ me, onLogout, onProfileChange, onPhoneApp }) {
   const isAdmin = me.user.isAdmin
   // Only non-exempt (hourly) staff keep timecards.
   const keepsTime = me.employee?.nonExempt !== false
-  const [tab, setTab] = useState(isAdmin ? 'staff' : 'mine')
+  const [tab, setTab] = useState(isAdmin ? 'staff' : keepsTime ? 'mine' : 'myLeave')
   // Set when "Enter time" is chosen on the Employees tab, to open that person's timecard on Payroll.
   const [openEmployee, setOpenEmployee] = useState(null)
   const showTab = (next) => { setOpenEmployee(null); setTab(next) }
@@ -49,38 +39,52 @@ export default function Portal({ me, onLogout, onProfileChange, onPhoneApp }) {
       <main className="dashboard-main">
         <div className="dashboard-intro">
           <div className="login-kicker">
-            <p className="eyebrow">Weekly timecards</p>
+            <p className="eyebrow">Staff portal</p>
             {isAdmin && <span className="role-chip">Administrator</span>}
             {!keepsTime && <span className="role-chip">Exempt</span>}
           </div>
           <h1>{firstName ? `Hello, ${firstName}.` : 'Hello.'}</h1>
         </div>
 
-        {isAdmin && (
-          <div className="tab-bar" role="tablist" aria-label="Portal sections">
+        <div className="tab-bar" role="tablist" aria-label="Portal sections">
+          {isAdmin && (
             <button type="button" role="tab" aria-selected={tab === 'staff'} className={tab === 'staff' ? 'is-active' : ''} onClick={() => showTab('staff')}>
               <ClipboardCheck size={17} aria-hidden="true" /> Payroll
             </button>
+          )}
+          {isAdmin && (
             <button type="button" role="tab" aria-selected={tab === 'employees'} className={tab === 'employees' ? 'is-active' : ''} onClick={() => showTab('employees')}>
               <Users size={17} aria-hidden="true" /> Employees
             </button>
+          )}
+          {isAdmin && (
+            <button type="button" role="tab" aria-selected={tab === 'leaveAdmin'} className={tab === 'leaveAdmin' ? 'is-active' : ''} onClick={() => showTab('leaveAdmin')}>
+              <CalendarDays size={17} aria-hidden="true" /> Leave
+            </button>
+          )}
+          {isAdmin && (
             <button type="button" role="tab" aria-selected={tab === 'holidays'} className={tab === 'holidays' ? 'is-active' : ''} onClick={() => showTab('holidays')}>
               <CalendarOff size={17} aria-hidden="true" /> Holidays
             </button>
-            {keepsTime && (
-              <button type="button" role="tab" aria-selected={tab === 'mine'} className={tab === 'mine' ? 'is-active' : ''} onClick={() => showTab('mine')}>
-                <Clock3 size={17} aria-hidden="true" /> My time
-              </button>
-            )}
-          </div>
-        )}
+          )}
+          {keepsTime && (
+            <button type="button" role="tab" aria-selected={tab === 'mine'} className={tab === 'mine' ? 'is-active' : ''} onClick={() => showTab('mine')}>
+              <Clock3 size={17} aria-hidden="true" /> My time
+            </button>
+          )}
+            <button type="button" role="tab" aria-selected={tab === 'myLeave'} className={tab === 'myLeave' ? 'is-active' : ''} onClick={() => showTab('myLeave')}>
+              <CalendarDays size={17} aria-hidden="true" /> My leave
+            </button>
+        </div>
 
-        <div role={isAdmin ? 'tabpanel' : undefined}>
-          {isAdmin && tab === 'staff' ? <AdminView key={openEmployee ?? 'payroll'} initialEmployee={openEmployee} />
+        <div role="tabpanel">
+          {tab === 'myLeave' ? <Leave />
+            : isAdmin && tab === 'leaveAdmin' ? <LeaveAdmin />
+            : isAdmin && tab === 'staff' ? <AdminView key={openEmployee ?? 'payroll'} initialEmployee={openEmployee} />
             : isAdmin && tab === 'employees' ? <Employees onEnterTime={(id) => { setOpenEmployee(id); setTab('staff') }} />
             : isAdmin && tab === 'holidays' ? <Holidays />
             : keepsTime ? <MyTime me={me} onProfileChange={onProfileChange} />
-            : <ExemptNotice />}
+            : <Leave />}
         </div>
       </main>
     </div>

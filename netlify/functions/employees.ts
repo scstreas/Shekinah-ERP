@@ -394,6 +394,12 @@ async function deleteEmployee(id: string) {
   if (entry || card) {
     throw new HttpError(409, "This employee has hours on their timecard, so they can't be deleted. Make them inactive instead.");
   }
+  const used = await db.execute(sql`select 1 from absences where employee_id = ${id}
+    union all select 1 from leave_balances where employee_id = ${id}
+    union all select 1 from substitutes where employee_id = ${id} limit 1`);
+  if ((used as unknown as unknown[]).length) {
+    throw new HttpError(409, "This employee has leave records, so they can't be deleted. Make them inactive instead.");
+  }
   await db.delete(employees).where(eq(employees.id, id));
   return json({ ok: true });
 }
