@@ -5,7 +5,6 @@
 // creating accounts and changing their email address needs the Identity operator token, which the
 // platform provides to Functions.
 import { createHash, randomBytes } from "node:crypto";
-import { admin, getIdentityConfig, verifyRequestOrigin } from "@netlify/identity";
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { employeeInvitations, employees, invitationTemplates, timeEntries, weeklyTimecards } from "../../db/schema.ts";
@@ -15,6 +14,7 @@ import {
 } from "../../src/lib/invitation.js";
 import { HttpError, authenticate, handleError, json, readBody, rekeyEmployee, requireAdmin, upsertEmployee } from "../shared/auth.ts";
 import { invitationMailConfigured, sendInvitationMail } from "../shared/invitation-mail.ts";
+import { admin, supabaseAdmin } from "../shared/identity.ts";
 
 type Employee = typeof employees.$inferSelect;
 type IdentityUser = Awaited<ReturnType<typeof admin.getUser>>;
@@ -27,15 +27,13 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 const invalidInvite = () => new HttpError(410, "This invitation is expired or no longer valid. Ask the school office for a new one.");
 
 async function requireIdentity() {
-  if (!(await getIdentityConfig())?.token) {
+  if (!supabaseAdmin()) {
     throw new HttpError(503, "Account setup and email changes only work on the deployed site.");
   }
 }
 
 function requireSameOrigin(req: Request) {
-  try {
-    verifyRequestOrigin(req);
-  } catch {
+  if (req.headers.get("origin") !== new URL(req.url).origin) {
     throw new HttpError(403, "Open the timecards app directly to continue.");
   }
 }

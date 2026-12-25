@@ -1,7 +1,8 @@
 // Shared by the Netlify Server API (netlify/server) and the employee-admin function (netlify/functions).
-import { and, eq, inArray, like, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
-import { employees, timeEntries, timecards, weeklyTimecards } from "../../db/schema.ts";
+import { supabaseAdmin } from "./identity.ts";
+import { absences, employees, leaveBalances, substitutes, timeEntries, timecards, weeklyTimecards } from "../../db/schema.ts";
 
 export class HttpError extends Error {
   status: number;
@@ -16,44 +17,33 @@ export const json = (data: unknown, status = 200) =>
 
 export type AuthUser = { id: string; email: string; name: string | null; isAdmin: boolean };
 
-function readCookie(req: Request, name: string) {
-  const header = req.headers.get("cookie") ?? "";
-  for (const part of header.split(";")) {
-    const [key, ...rest] = part.trim().split("=");
-    if (key === name) return decodeURIComponent(rest.join("="));
-  }
-  return null;
-}
-
 // Short-lived cache so each request doesn't round-trip to Identity.
 const authCache = new Map<string, { user: AuthUser; expires: number }>();
 
-/** Validates the caller's Netlify Identity session (cookie or bearer token). */
+/** Validates the caller's Supabase session (bearer token). */
 export async function authenticate(req: Request, fresh = false): Promise<AuthUser> {
   const header = req.headers.get("authorization");
-  const token = header?.startsWith("Bearer ") ? header.slice(7) : readCookie(req, "nf_jwt");
+  const token = header?.startsWith("Bearer ") ? header.slice(7) : null;
   if (!token) throw new HttpError(401, "Please sign in.");
 
   const cached = authCache.get(token);
   if (!fresh && cached && cached.expires > Date.now()) return cached.user;
 
-  const origin = new URL(req.url).origin;
-  const res = await fetch(`${origin}/.netlify/identity/user`, {
-    headers: { Authorization: `Bearer ${token}` },
-  }).catch(() => null);
-  if (!res || !res.ok) throw new HttpError(401, "Your session has expired. Please sign in again.");
+  const supabase = supabaseAdmin();
+  if (!supabase) throw new HttpError(503, "Sign-in isn't configured yet.");
+  const { data: result, error } = await supabase.auth.getUser(token);
+  if (error || !result.user) throw new HttpError(401, "Your session has expired. Please sign in again.");
 
-  const data = await res.json();
-  const roles: string[] = data?.app_metadata?.roles ?? [];
+  const data = result.user;
   const user: AuthUser = {
-    id: String(data.id),
+    id: data.id,
     email: String(data.email),
-    name: data?.user_metadata?.full_name || null,
-    isAdmin: roles.includes("admin"),
+    name: data.user_metadata?.full_name || null,
+    isAdmin: data.app_metadata?.role === "admin",
   };
 
   // Staff accounts are invite-only. Reject accounts that were created by self sign-up.
-  const acceptedSchoolInvite = data?.app_metadata?.school_timecards_invited === true && Boolean(data?.confirmed_at);
+  const acceptedSchoolInvite = data?.app_metadata?.school_timecards_invited === true && Boolean(data?.email_confirmed_at);
   if (!data?.invited_at && !acceptedSchoolInvite && !user.isAdmin) {
     throw new HttpError(403, "This account wasn't created from a school invitation. Please contact the school office.");
   }
@@ -109,6 +99,9 @@ export async function rekeyEmployee(person: Employee, identityId: string, transa
     await tx.update(timeEntries).set({ employeeId: identityId }).where(eq(timeEntries.employeeId, person.id));
     await tx.update(weeklyTimecards).set({ employeeId: identityId }).where(eq(weeklyTimecards.employeeId, person.id));
     await tx.update(timecards).set({ employeeId: identityId }).where(eq(timecards.employeeId, person.id));
+    await tx.update(leaveBalances).set({ employeeId: identityId }).where(eq(leaveBalances.employeeId, person.id));
+    await tx.update(absences).set({ employeeId: identityId }).where(eq(absences.employeeId, person.id));
+    await tx.update(substitutes).set({ employeeId: identityId }).where(eq(substitutes.employeeId, person.id));
     await tx.delete(employees).where(eq(employees.id, person.id));
   };
   if (transaction) await move(transaction);
@@ -129,7 +122,7 @@ export async function upsertEmployee(user: AuthUser) {
       const [pending] = await db
         .select()
         .from(employees)
-        .where(and(like(employees.id, "pending:%"), sql`lower(${employees.email}) = lower(${user.email})`))
+        .where(and(or(like(employees.id, "pending:%"), isNull(employees.authUserId)), sql`lower(${employees.email}) = lower(${user.email})`))
         .limit(1);
       if (pending) await rekeyEmployee(pending, user.id);
     }
@@ -137,10 +130,11 @@ export async function upsertEmployee(user: AuthUser) {
   const [row] = await db
     .insert(employees)
     // Administrators are assumed exempt (no timecards) until someone marks them otherwise.
-    .values({ id: user.id, email: user.email, fullName: user.name, nonExempt: !user.isAdmin })
+    .values({ id: user.id, authUserId: user.id, email: user.email, fullName: user.name, nonExempt: !user.isAdmin })
     .onConflictDoUpdate({
       target: employees.id,
       set: {
+        authUserId: user.id,
         email: user.email,
         fullName: sql`coalesce(${user.name}::text, ${employees.fullName})`,
         lastSeenAt: new Date(),

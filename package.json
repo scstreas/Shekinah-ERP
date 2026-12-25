@@ -11,11 +11,11 @@
   "dependencies": {
     "@fontsource-variable/fraunces": "^5.3.0",
     "@fontsource-variable/manrope": "^5.3.0",
-    "@netlify/database": "^2.0.4",
-    "@netlify/identity": "^2.0.1",
     "@netlify/server": "^0.1.6",
+    "@supabase/supabase-js": "^2.121.0",
     "drizzle-orm": "^1.0.0-beta.22",
     "lucide-react": "^0.577.0",
+    "postgres": "^4.3.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "read-excel-file": "^9.3.20"

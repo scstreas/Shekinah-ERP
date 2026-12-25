@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { LogIn, LogOut } from 'lucide-react'
-import { updateUser } from '@netlify/identity'
+import { updateUser } from '../lib/auth.js'
 import { api } from '../lib/api.js'
 import { formatElapsed, formatTime } from '../lib/format.js'
 import Timecard from './Timecard.jsx'

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AUTH_EVENTS, getUser, handleAuthCallback, logout, onAuthChange } from '@netlify/identity'
+import { AUTH_EVENTS, getUser, handleAuthCallback, logout, onAuthChange } from './lib/auth.js'
 import { LoadingScreen, LoginScreen, SetPasswordScreen } from './components/AuthScreens.jsx'
 import Portal from './components/Portal.jsx'
 import PhoneApp from './phone/PhoneApp.jsx'
