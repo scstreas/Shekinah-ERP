@@ -140,17 +140,16 @@ async function listEmployees() {
     }
   }
 
-  const [rows, hours, cardRows, invitations, [template]] = await Promise.all([
-    db.select().from(employees).orderBy(asc(employees.fullName), asc(employees.email)),
-    db
-      .select({ employeeId: timeEntries.employeeId, count: sql<number>`count(*)::int` })
-      .from(timeEntries)
-      .groupBy(timeEntries.employeeId),
-    db.selectDistinct({ employeeId: weeklyTimecards.employeeId }).from(weeklyTimecards),
-    db.select({ employeeId: employeeInvitations.employeeId, sentAt: employeeInvitations.sentAt, expiresAt: employeeInvitations.expiresAt }).from(employeeInvitations),
-    db.select({ subject: invitationTemplates.subject, message: invitationTemplates.message, timecardInstructions: invitationTemplates.timecardInstructions })
-      .from(invitationTemplates).where(eq(invitationTemplates.id, SHARED_TEMPLATE_ID)),
-  ]);
+  // One at a time: sending these together through Supabase's connection pooler is the suspected cause of list failures.
+  const rows = await db.select().from(employees).orderBy(asc(employees.fullName), asc(employees.email));
+  const hours = await db
+    .select({ employeeId: timeEntries.employeeId, count: sql<number>`count(*)::int` })
+    .from(timeEntries)
+    .groupBy(timeEntries.employeeId);
+  const cardRows = await db.selectDistinct({ employeeId: weeklyTimecards.employeeId }).from(weeklyTimecards);
+  const invitations = await db.select({ employeeId: employeeInvitations.employeeId, sentAt: employeeInvitations.sentAt, expiresAt: employeeInvitations.expiresAt }).from(employeeInvitations);
+  const [template] = await db.select({ subject: invitationTemplates.subject, message: invitationTemplates.message, timecardInstructions: invitationTemplates.timecardInstructions })
+    .from(invitationTemplates).where(eq(invitationTemplates.id, SHARED_TEMPLATE_ID));
   const cardOwners = new Set(cardRows.map((r) => r.employeeId));
   const byId = new Map((identityUsers ?? []).map((u) => [u.id, u]));
   const entryCounts = new Map(hours.map((h) => [h.employeeId, Number(h.count)]));
