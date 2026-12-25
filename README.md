@@ -2,8 +2,9 @@
 
 A mobile-friendly timecard portal for Shekinah Christian School staff, built with React + Vite and running entirely on Netlify:
 
-- **Sign-in:** Netlify Identity (invite only)
-- **Data:** Netlify Database (managed Postgres) via Drizzle ORM
+- **Sign-in:** Supabase Auth (invite only). Admins have `app_metadata.role = "admin"`.
+- **Data:** Supabase Postgres via Drizzle ORM; schema in `supabase/migrations/`.
+- **Settings:** `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, and the secrets `SUPABASE_SECRET_KEY` and `DATABASE_URL` (transaction pooler).
 - **API:** Netlify Server (`netlify/server/index.ts`, serves `/api/*`), plus a Netlify Function for employee management and invitations (`netlify/functions/employees.ts`). Account setup and email changes need the Identity operator token, which only Functions receive.
 
 ## What it does
@@ -40,8 +41,8 @@ The app replaces the per-employee Excel timecards used for non-exempt staff, and
 
 ## Setting up accounts
 
-1. Open Manage and search for **Identity**. Set registration to **Invite only**.
-2. Invite yourself, accept the email invitation, then give your user the **`admin`** role in the Identity user list. (The first administrator has to be set up there.)
+1. In Supabase Authentication, turn off new user sign-ups and set the Site URL.
+2. Create your own user, then set its role: `update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"admin"}' where email = 'you@example.org';`
 3. Add everyone else on the **Employees** tab and select **Write invite**. Review or edit the subject and the how-to message before sending. The app sends it from `noreply@shekinahchristian.org` and adds a one-time link to choose a password. The link expires after seven days; sending a new invitation replaces the previous app link.
 
 To change the shared default, open **Employees → Edit invitation template** and select **Save template**. Use `{{name}}` to personalize the subject or message and `{{timecard_instructions}}` to include the optional instructions for non-exempt staff. Changes to an individual invitation do not update the shared template.
@@ -50,7 +51,7 @@ For extra safety, the API rejects any account that wasn't created from an invita
 
 ### Microsoft 365 invitation delivery
 
-Invitations sent from the Employees tab use Microsoft Graph. Netlify Identity still handles sign-in and password recovery. Give the Microsoft Entra application send access to `noreply@shekinahchristian.org` with the `Application Mail.Send` role scoped to that mailbox in Exchange Online. Do not also grant unscoped `Mail.Send`, which would expand the app's access. The sender address must be the Graph mailbox's user principal name.
+Invitations sent from the Employees tab use Microsoft Graph. Supabase Auth handles sign-in and password recovery. Give the Microsoft Entra application send access to `noreply@shekinahchristian.org` with the `Application Mail.Send` role scoped to that mailbox in Exchange Online. Do not also grant unscoped `Mail.Send`, which would expand the app's access. The sender address must be the Graph mailbox's user principal name.
 
 The Netlify Function reads `M365_TENANT_ID`, `M365_CLIENT_ID`, and `M365_CLIENT_SECRET`. Keep the secret in the server-side environment, never in the browser or repository. Previews without these settings can show and edit the template but won't send email. To verify production delivery, send an invitation to a test mailbox, check the sender and message in the inbox, and follow the setup link.
 
@@ -61,14 +62,6 @@ npm ci
 netlify dev
 ```
 
-Netlify Identity doesn't run under `netlify dev`, so sign-in only works on a deployed site (including Deploy Previews).
-
 ## Database changes
 
-The schema lives in `db/schema.ts`. After changing it, generate a migration:
-
-```sh
-npx drizzle-kit generate --name describe_the_change
-```
-
-Netlify applies migrations in `netlify/database/migrations/` automatically on deploy.
+Add a SQL file to `supabase/migrations/` (with row-level security for any new table), apply it in Supabase, and update `db/schema.ts`.
