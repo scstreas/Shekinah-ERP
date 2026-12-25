@@ -53,6 +53,7 @@ For extra safety, the API rejects any account that wasn't created from an invita
 
 Invitations sent from the Employees tab use Microsoft Graph. Supabase Auth handles sign-in and password recovery. Give the Microsoft Entra application send access to `noreply@shekinahchristian.org` with the `Application Mail.Send` role scoped to that mailbox in Exchange Online. Do not also grant unscoped `Mail.Send`, which would expand the app's access. The sender address must be the Graph mailbox's user principal name.
 
+
 The Netlify Function reads `M365_TENANT_ID`, `M365_CLIENT_ID`, and `M365_CLIENT_SECRET`. Keep the secret in the server-side environment, never in the browser or repository. Previews without these settings can show and edit the template but won't send email. To verify production delivery, send an invitation to a test mailbox, check the sender and message in the inbox, and follow the setup link.
 
 ## Local development
