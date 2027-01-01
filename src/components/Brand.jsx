@@ -66,7 +66,7 @@ export function BrandPanel() {
         <p className="brand-title">ERP<br /><em>System</em></p>
       </div>
       <ClockIllustration />
-      <div className="brand-footer"><Clock3 size={15} aria-hidden="true" /> Staff timekeeping<span /></div>
+      <div className="brand-footer"><Clock3 size={15} aria-hidden="true" /> ERP System<span /></div>
     </section>
   )
 }
