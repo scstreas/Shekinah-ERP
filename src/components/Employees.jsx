@@ -7,6 +7,7 @@ import {
 } from '../lib/invitation.js'
 import { payrollTotals } from '../lib/pay.js'
 import { displayName, formatFte, formatMoney, formatSalary } from '../lib/format.js'
+import EmployeeProfile, { ExpiringCredentials } from './EmployeeProfile.jsx'
 import { ErrorBanner } from './ui.jsx'
 
 const STATUS = {
@@ -379,6 +380,7 @@ export default function Employees({ onEnterTime }) {
                               onCancel={() => setEditing(null)}
                               onDelete={employee.status === 'not_invited' && !employee.hasEntries ? () => remove(employee) : null}
                             />
+                            <EmployeeProfile employeeId={employee.id} />
                           </div>
                         </td>
                       </tr>
@@ -438,6 +440,7 @@ export default function Employees({ onEnterTime }) {
           </div>
         )}
       </section>
+      <ExpiringCredentials />
     </div>
   )
 }

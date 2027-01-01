@@ -51,3 +51,16 @@ export async function download(path, filename) {
   link.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+/** Reads a chosen file for sending as { name, base64 }; null if nothing was chosen. */
+export async function readUpload(file) {
+  if (!file) return null
+  if (file.size > 4_000_000) throw new Error('Files can be up to 4 MB.')
+  const url = await new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.onerror = () => reject(new Error('That file couldn’t be read.'))
+    reader.readAsDataURL(file)
+  })
+  return { name: file.name, base64: url.slice(url.indexOf(',') + 1) }
+}

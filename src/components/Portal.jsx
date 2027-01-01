@@ -8,6 +8,7 @@ import Employees from './Employees.jsx'
 import Leave from './Leave.jsx'
 import LeaveAdmin from './LeaveAdmin.jsx'
 import Contracts from './Contracts.jsx'
+import MyContracts from './MyContracts.jsx'
 
 export default function Portal({ me, onLogout, onProfileChange, onPhoneApp }) {
   const isAdmin = me.user.isAdmin
@@ -81,10 +82,14 @@ export default function Portal({ me, onLogout, onProfileChange, onPhoneApp }) {
             <button type="button" role="tab" aria-selected={tab === 'myLeave'} className={tab === 'myLeave' ? 'is-active' : ''} onClick={() => showTab('myLeave')}>
               <CalendarDays size={17} aria-hidden="true" /> My leave
             </button>
+            <button type="button" role="tab" aria-selected={tab === 'myContract'} className={tab === 'myContract' ? 'is-active' : ''} onClick={() => showTab('myContract')}>
+              <FileText size={17} aria-hidden="true" /> My contract
+            </button>
         </div>
 
         <div role="tabpanel">
           {tab === 'myLeave' ? <Leave />
+            : tab === 'myContract' ? <MyContracts />
             : isAdmin && tab === 'contracts' ? <Contracts />
             : isAdmin && tab === 'leaveAdmin' ? <LeaveAdmin />
             : isAdmin && tab === 'staff' ? <AdminView key={openEmployee ?? 'payroll'} initialEmployee={openEmployee} />

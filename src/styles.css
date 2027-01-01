@@ -841,3 +841,23 @@ select, textarea { font: inherit; }
 .contract-sign input { height: 38px; padding: 0 8px; border: 1px solid #cfd6e0; border-radius: 8px; background: var(--white); color: var(--ink); }
 .contract-open td { white-space: normal; }
 @media (max-width: 860px) { .contract-editor { grid-template-columns: minmax(0, 1fr); } }
+.contract-buttons + .payroll-table-wrap { margin-top: 8px; }
+.holiday-form .stack-field.short { width: 110px; }
+.contract-item-total { min-width: 84px; line-height: 46px; text-align: right; font-size: .86rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.contract-periods { display: grid; gap: 6px; max-width: 560px; }
+.contract-periods > div { display: grid; grid-template-columns: 20px 150px minmax(0, 1fr); gap: 10px; align-items: center; }
+.contract-periods select, .contract-periods input { min-width: 0; height: 38px; padding: 0 10px; border: 1px solid #cfd6e0; border-radius: 8px; background: var(--white); color: var(--ink); font-size: .92rem; }
+.text-area { width: 100%; }
+.text-area textarea { width: 100%; padding: 12px; border: 1px solid #cfd6e0; border-radius: 9px; background: var(--white); color: var(--ink); font: inherit; font-size: .92rem; font-weight: 500; line-height: 1.5; resize: vertical; }
+.holiday-form .stack-field.file-field { width: 280px; }
+.file-field input { height: auto; padding: 10px; font-size: .84rem; }
+.contract-template { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.contract-template small { color: var(--muted); }
+.contract-template small.leave-warning, .credential-expired { color: #8d332d; }
+.employee-profile { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.credential-list { margin: 10px 0 0; padding-left: 18px; font-size: .9rem; line-height: 1.8; }
+.my-contract { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.my-contract h3 { font-family: var(--serif); font-size: 1.15rem; font-weight: 560; }
+.my-contract p { margin: 6px 0 12px; }
+.contract-wording > div { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.contract-wording textarea { width: 100%; margin: 6px 0; padding: 12px; border: 1px solid #cfd6e0; border-radius: 9px; background: var(--white); color: var(--ink); font: inherit; font-size: .9rem; line-height: 1.5; resize: vertical; }

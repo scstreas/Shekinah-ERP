@@ -19,6 +19,7 @@ import {
 import { payrollTotals } from "../../src/lib/pay.js";
 import { type AuthUser, HttpError, authenticate, handleError, json, readBody, requireAdmin, upsertEmployee } from "../shared/auth.ts";
 import { contractRoutes } from "./contracts.ts";
+import { recordRoutes } from "./records.ts";
 import { leaveRoutes } from "./leave.ts";
 
 // ---------------------------------------------------------------------------
@@ -621,6 +622,8 @@ export default async (req: Request, _context: Context) => {
     if (leave) return leave;
     const contract = await contractRoutes(user, req, url, path);
     if (contract) return contract;
+    const record = await recordRoutes(user, req, url, path);
+    if (record) return record;
 
     if (path.startsWith("/api/admin/")) {
       requireAdmin(user);

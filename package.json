@@ -10,6 +10,7 @@
     "test": "node --test \"src/**/*.test.js\""
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@fontsource-variable/fraunces": "^5.3.0",
     "@fontsource-variable/manrope": "^5.3.0",
     "@netlify/server": "^0.1.6",

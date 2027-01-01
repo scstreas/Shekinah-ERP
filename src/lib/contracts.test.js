@@ -1,70 +1,111 @@
 // Run with: npm test
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calculateContract, calculateFte, paycheckDiffersFromPayroll } from './contracts.js'
+import { agreementValues, customizeTemplate, fillAgreement } from './agreement.js'
+import { calculateContract, calculateFte, paycheckDiffersFromPayroll, renewContract, scaleSalary } from './contracts.js'
 import { payrollTotals } from './pay.js'
 
 // Made-up amounts, not the school's.
 const rules = {
-  fullTimeHours: 40, fullTimePeriods: 7, termDays: 180, baseSalary: 30000, stepAmount: 500, maxSteps: 10,
-  lanes: [{ name: 'Master’s', amount: 2000 }],
+  fullTimeHours: 40, fullTimeHoursDay: 7, fullTimePeriods: 8, termDays: 180, baseSalary: 30001, maxSteps: 10,
+  medicalAllowance: 2000, medicalMinFte: 0.5, annualRaise: 0.03, contractStart: '2030-08-01', contractEnd: '2031-07-31',
+  lanes: [{ name: 'None', ratio: 0.9, step: 300, aideAddOn: 0 }, { name: 'Bachelor’s', ratio: 1, step: 500, aideAddOn: 700 }],
 }
-const contract = { fteMethod: 'hours', workload: 40, lane: '', experienceYears: 0, agreedSalary: null, stipends: [], daysWorked: null, payCount: 24 }
+const contract = { fteMethod: 'full', lane: 'Bachelor’s', experienceYears: 0, agreedSalary: null, stipends: [], daysWorked: null, payCount: 24 }
 const figures = (changes, r = rules) => calculateContract({ ...contract, ...changes }, r)
+const periods = (...types) => types.map((type) => ({ type, description: '' }))
 
-test('FTE by hours, periods and by hand', () => {
-  assert.equal(calculateFte('hours', 30, rules), 0.75)
-  assert.equal(calculateFte('periods', 5, rules), 0.7143)
-  assert.equal(calculateFte('manual', '0.6', rules), 0.6)
-  assert.equal(calculateFte('hours', '', rules), null)
-  assert.equal(calculateFte('periods', 5, { ...rules, fullTimePeriods: null }), null)
+test('FTE by every method, never above full time', () => {
+  const fte = (fteMethod, workload, p) => calculateFte({ fteMethod, workload, periods: p }, rules)
+  assert.equal(fte('full'), 1)
+  assert.equal(fte('periods', null, periods('Other', 'Instruction', 'Instruction', 'Planning', 'Instruction', 'Not assigned', 'Not assigned', 'Instruction')), 0.75)
+  assert.equal(fte('periods', null, periods('Not assigned')), null)
+  assert.equal(fte('day', 3.5), 0.5)
+  assert.equal(fte('hours', 50), 1)
+  assert.equal(fte('manual', '0.57'), 0.57)
+  assert.equal(fte('hours', ''), null)
 })
 
-test('full-time salary from base, steps and education', () => {
-  const f = figures({ experienceYears: 4, lane: 'Master’s' })
-  assert.equal(f.fullTimeSalary, 34000)
-  assert.equal(f.annualSalary, 34000)
-  assert.equal(f.perPaycheck, 1416.67)
-  assert.deepEqual(f.missing, [])
+test('the scale rounds up to $5 and stops at the maximum years', () => {
+  assert.equal(scaleSalary(rules, rules.lanes[1], 0), 30005)
+  assert.equal(scaleSalary(rules, rules.lanes[0], 2), 27605) // 27,000.90 rounds up to 27,005
+  assert.equal(scaleSalary(rules, rules.lanes[1], 25), 35005)
+  assert.equal(scaleSalary({ ...rules, baseSalary: 30000 }, rules.lanes[1], 0), 30000)
 })
 
-test('experience stops at the maximum, and blank means no maximum', () => {
-  assert.equal(figures({ experienceYears: 25 }).fullTimeSalary, 35000)
-  assert.equal(figures({ experienceYears: 25 }, { ...rules, maxSteps: '' }).fullTimeSalary, 42500)
-  assert.equal(figures({ experienceYears: 25 }, { ...rules, maxSteps: 0 }).fullTimeSalary, 30000)
+test('aides use the first level plus a flat amount for their degree', () => {
+  assert.equal(figures({ aide: true, experienceYears: 2, fteMethod: 'manual', workload: 0.2 }).baseSalary, 6221)
 })
 
-test('part time, stipends and a partial year', () => {
-  const f = figures({ workload: 20, stipends: [{ name: 'Coaching', amount: '1200' }], daysWorked: 90, payCount: 12 })
-  assert.equal(f.annualSalary, 15000)
-  assert.equal(f.annualTotal, 16200) // stipends aren't reduced by FTE
-  assert.equal(f.contractTotal, 8100)
-  assert.equal(f.perPaycheck, 675)
+test('additional pay, hourly duties and medical allowance use total FTE', () => {
+  const f = figures({ fteMethod: 'manual', workload: 0.4, stipends: [{ name: 'Registrar', hours: 10, weeks: 40, rate: 20, fte: 0.2 }, { name: 'Mentor', amount: '500' }] })
+  assert.equal(f.fte, 0.6)
+  assert.equal(f.baseSalary, 12002)
+  assert.equal(f.medical, 1200)
+  assert.equal(f.additional, 8500)
+  assert.equal(f.contractTotal, 21702)
+  assert.equal(figures({ fteMethod: 'manual', workload: 0.49 }).medical, 0)
+  assert.equal(figures({ medical: false }).medical, 0)
 })
 
-test('an agreed salary replaces the rules, with a reason', () => {
+test('a partial year reduces salary and medical, not additional pay', () => {
+  const f = figures({ daysWorked: 90, stipends: [{ name: 'Drama', amount: 1000 }], payCount: 12 })
+  assert.equal(f.contractTotal, 17002.5)
+  assert.equal(f.perPaycheck, 1416.88)
+  assert.equal(figures({ daysWorked: 200 }).missing.length, 1)
+})
+
+test('an agreed salary replaces the scale, with a reason', () => {
   assert.equal(figures({ agreedSalary: 31000 }).missing.length, 1)
-  const f = figures({ agreedSalary: 31000, agreedReason: 'Board decision' })
-  assert.equal(f.annualSalary, 31000)
-  assert.deepEqual(f.missing, [])
-  assert.deepEqual(figures({ agreedSalary: 31000 }, { fullTimeHours: 40, lanes: [] }).missing, [])
+  assert.deepEqual(figures({ agreedSalary: 31000, agreedReason: 'Board decision' }).missing, [])
+  assert.deepEqual(figures({ agreedSalary: 31000, lane: '' }).missing, [])
 })
 
 test('nothing is guessed when the rules are blank', () => {
-  const f = figures({}, { fullTimeHours: 40, lanes: [] })
-  assert.equal(f.annualSalary, null)
-  assert.equal(f.perPaycheck, null)
+  const f = figures({}, { lanes: [] })
+  assert.equal(f.contractTotal, null)
   assert.equal(f.missing.length, 1)
-  assert.equal(figures({ daysWorked: 90 }, { ...rules, termDays: null }).missing.length, 1)
-  assert.equal(figures({ daysWorked: 200 }).missing.length, 1)
-  assert.equal(figures({ lane: 'Removed' }).missing.length, 1)
+  assert.equal(figures({ lane: 'Removed' }).contractTotal, null)
+})
+
+test('renewal adds a year on the scale and the yearly increase to agreed pay', () => {
+  const scale = renewContract({ ...contract, experienceYears: 4 }, figures({ experienceYears: 4 }), rules)
+  assert.equal(scale.experienceYears, 5)
+  assert.equal(scale.startDate, '2030-08-01')
+  const old = { ...contract, lane: '', agreedSalary: 38000 }
+  const next = renewContract(old, calculateContract(old, rules), { ...rules, medicalAllowance: 2400 })
+  assert.equal(calculateContract(next, { ...rules, medicalAllowance: 2400 }).annualTotal, 41200) // 40,000 × 1.03
 })
 
 test('matches the payroll page for a full-year, 24-paycheck contract', () => {
-  const f = figures({ workload: 30, experienceYears: 3 })
+  const f = figures({ fteMethod: 'day', workload: 5 })
   const pay = payrollTotals([0, 0], { annualSalary: f.annualTotal, fte: f.fte })
   assert.ok(Math.abs(pay.regularPay - f.perPaycheck) < 0.011)
-  assert.ok(Math.abs(pay.hourlyRate - f.hourlyRate) < 0.011)
   assert.equal(paycheckDiffersFromPayroll(f), false)
   assert.equal(paycheckDiffersFromPayroll(figures({ payCount: 18 })), true)
+})
+
+test('one-time payments stay out of paychecks, payroll and renewals', () => {
+  const stipends = [{ name: 'moving', amount: 5000, oneTime: true }, { name: 'Dean', amount: 1000 }]
+  const f = figures({ stipends })
+  assert.equal(f.annualTotal, 33005)
+  assert.equal(f.oneTime[0].amount, 5000)
+  assert.equal(renewContract({ ...contract, stipends }, f, rules).stipends.length, 1)
+})
+
+test('one person’s wording replaces only its section', () => {
+  const body = '# Title\nIntro\n## 3. Pay\n3.1 Shared\n## 4. Benefits\n4.1 Shared'
+  assert.equal(customizeTemplate(body).body, body)
+  assert.equal(customizeTemplate(body, { '3. Pay': '## 3. Pay\n3.1 Custom' }).body, body.replace('3.1 Shared', '3.1 Custom'))
+  assert.equal(customizeTemplate(body, { '9. Gone': 'x' }).problems.length, 1)
+})
+
+test('agreement fields fill once and gaps block an offer', () => {
+  const c = { ...contract, employeeName: 'A {{total}} [[x]] **B**', position: 'Teacher', startDate: '2030-08-01', endDate: '2031-07-31', signBy: '2030-06-01' }
+  const values = agreementValues(c, figures({}), { yearName: '2030-31', offeredOn: '2030-05-01' })
+  const good = fillAgreement('{{employee_name}} earns {{total}} ({{breakdown}}) by {{sign_by}}', values)
+  assert.equal(good.text, 'A {{total}} x B earns $32,005 ($30,005 base salary, $2,000 medical allowance) by June 1, 2030')
+  assert.deepEqual(good.problems, [])
+  assert.equal(fillAgreement('{{nope}} [[missing page]]', values).problems.length, 2)
+  assert.equal(fillAgreement('{{sign_by}}', { ...values, sign_by: '______' }).problems.length, 1)
 })
