@@ -5,27 +5,27 @@ import { sql, type SQL } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { type AuthUser, HttpError, json, readBody, requireAdmin } from "../shared/auth.ts";
 
-const rows = async <T = any>(query: SQL) => Array.from((await db.execute(query)) as any) as T[];
+export const rows = async <T = any>(query: SQL) => Array.from((await db.execute(query)) as any) as T[];
 
-function day(value: unknown, label: string) {
+export function day(value: unknown, label: string) {
   if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const parsed = new Date(`${value}T00:00:00Z`);
     if (!Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value)) return value;
   }
   throw new HttpError(400, `Enter a valid ${label}.`);
 }
-function range(body: Record<string, any>) {
+export function range(body: Record<string, any>) {
   const start = day(body.startDate, "start date");
   const end = day(body.endDate || body.startDate, "end date");
   if (end < start) throw new HttpError(400, "The end date is before the start date.");
   return { start, end };
 }
-function number(value: unknown, label: string, min: number, max: number) {
+export function number(value: unknown, label: string, min: number, max: number) {
   const n = value === "" || value === null || value === undefined ? NaN : Number(value);
   if (!Number.isFinite(n) || n < min || n > max) throw new HttpError(400, `${label} must be between ${min} and ${max}.`);
   return n;
 }
-const text = (value: unknown, max = 500) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+export const text = (value: unknown, max = 500) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
 const absenceColumns = sql`a.id, a.employee_id as "employeeId", coalesce(e.full_name, e.email) as "employeeName",
   a.leave_type_code as "type", t.name as "typeName", a.start_date::text as "startDate", a.end_date::text as "endDate",
@@ -40,7 +40,7 @@ const schoolYears = () => rows(sql`select id, name, start_date::text as "startDa
   carryover_rate::float8 as "carryoverRate", sick_round::float8 as "sickRound", personal_round::float8 as "personalRound"
   from school_years order by start_date desc`);
 
-async function pickYear(url: URL) {
+export async function pickYear(url: URL) {
   const years = await schoolYears();
   const today = new Date().toISOString().slice(0, 10);
   const year = years.find((y) => String(y.id) === url.searchParams.get("year"))

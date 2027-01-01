@@ -396,9 +396,10 @@ async function deleteEmployee(id: string) {
   }
   const used = await db.execute(sql`select 1 from absences where employee_id = ${id}
     union all select 1 from leave_balances where employee_id = ${id}
+    union all select 1 from contracts where employee_id = ${id}
     union all select 1 from substitutes where employee_id = ${id} limit 1`);
   if ((used as unknown as unknown[]).length) {
-    throw new HttpError(409, "This employee has leave records, so they can't be deleted. Make them inactive instead.");
+    throw new HttpError(409, "This employee has leave or contract records, so they can't be deleted. Make them inactive instead.");
   }
   await db.delete(employees).where(eq(employees.id, id));
   return json({ ok: true });

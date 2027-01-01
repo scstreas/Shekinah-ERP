@@ -2,7 +2,7 @@
 import { and, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { supabaseAdmin } from "./identity.ts";
-import { absences, employees, leaveBalances, substitutes, timeEntries, timecards, weeklyTimecards } from "../../db/schema.ts";
+import { absences, contracts, employees, leaveBalances, substitutes, timeEntries, timecards, weeklyTimecards } from "../../db/schema.ts";
 
 export class HttpError extends Error {
   status: number;
@@ -101,6 +101,10 @@ export async function rekeyEmployee(person: Employee, identityId: string, transa
     await tx.update(timecards).set({ employeeId: identityId }).where(eq(timecards.employeeId, person.id));
     await tx.update(leaveBalances).set({ employeeId: identityId }).where(eq(leaveBalances.employeeId, person.id));
     await tx.update(absences).set({ employeeId: identityId }).where(eq(absences.employeeId, person.id));
+    // One current contract per person per year: if both records have one, the account's stays current.
+    await tx.execute(sql`update contracts set status = 'ended' where employee_id = ${person.id} and status <> 'ended'
+      and school_year_id in (select school_year_id from contracts where employee_id = ${identityId} and status <> 'ended')`);
+    await tx.update(contracts).set({ employeeId: identityId }).where(eq(contracts.employeeId, person.id));
     await tx.update(substitutes).set({ employeeId: identityId }).where(eq(substitutes.employeeId, person.id));
     await tx.delete(employees).where(eq(employees.id, person.id));
   };

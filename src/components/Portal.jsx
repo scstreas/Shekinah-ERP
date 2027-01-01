@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CalendarDays, CalendarOff, ClipboardCheck, Clock3, LogOut, Smartphone, Users } from 'lucide-react'
+import { CalendarDays, CalendarOff, ClipboardCheck, Clock3, FileText, LogOut, Smartphone, Users } from 'lucide-react'
 import { SchoolBrand } from './Brand.jsx'
 import MyTime from './MyTime.jsx'
 import AdminView from './AdminView.jsx'
@@ -7,6 +7,7 @@ import Holidays from './Holidays.jsx'
 import Employees from './Employees.jsx'
 import Leave from './Leave.jsx'
 import LeaveAdmin from './LeaveAdmin.jsx'
+import Contracts from './Contracts.jsx'
 
 export default function Portal({ me, onLogout, onProfileChange, onPhoneApp }) {
   const isAdmin = me.user.isAdmin
@@ -58,6 +59,11 @@ export default function Portal({ me, onLogout, onProfileChange, onPhoneApp }) {
             </button>
           )}
           {isAdmin && (
+            <button type="button" role="tab" aria-selected={tab === 'contracts'} className={tab === 'contracts' ? 'is-active' : ''} onClick={() => showTab('contracts')}>
+              <FileText size={17} aria-hidden="true" /> Contracts
+            </button>
+          )}
+          {isAdmin && (
             <button type="button" role="tab" aria-selected={tab === 'leaveAdmin'} className={tab === 'leaveAdmin' ? 'is-active' : ''} onClick={() => showTab('leaveAdmin')}>
               <CalendarDays size={17} aria-hidden="true" /> Leave
             </button>
@@ -79,6 +85,7 @@ export default function Portal({ me, onLogout, onProfileChange, onPhoneApp }) {
 
         <div role="tabpanel">
           {tab === 'myLeave' ? <Leave />
+            : isAdmin && tab === 'contracts' ? <Contracts />
             : isAdmin && tab === 'leaveAdmin' ? <LeaveAdmin />
             : isAdmin && tab === 'staff' ? <AdminView key={openEmployee ?? 'payroll'} initialEmployee={openEmployee} />
             : isAdmin && tab === 'employees' ? <Employees onEnterTime={(id) => { setOpenEmployee(id); setTab('staff') }} />

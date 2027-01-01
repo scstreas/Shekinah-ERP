@@ -824,3 +824,20 @@ select, textarea { font: inherit; }
 .leave-stack .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 560px) { .holiday-form.leave-type .stack-field, .leave-form .holiday-form .stack-field { width: 100%; } .leave-table { min-width: 500px; } }
 .leave-stack .payroll-table-wrap { position: relative; }
+
+/* Contracts and salaries */
+.contract-editor { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+.contract-figures { max-width: 460px; padding: 14px 16px; border-radius: 10px; background: #f4f4ef; }
+.contract-figures dl { margin: 0; }
+.contract-figures dl div { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; font-size: .86rem; }
+.contract-figures dt { color: var(--muted); }
+.contract-figures dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.contract-figures .is-total { border-top: 1px solid var(--line); }
+.contract-figures .is-total dt { color: var(--ink); font-weight: 800; }
+.contract-missing { margin: 8px 0 0; padding-left: 18px; color: #8d332d; font-size: .82rem; }
+.contract-amount { margin: 8px 0; }
+.contract-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin: 16px 0 4px; }
+.contract-sign { display: inline-flex; align-items: center; gap: 8px; }
+.contract-sign input { height: 38px; padding: 0 8px; border: 1px solid #cfd6e0; border-radius: 8px; background: var(--white); color: var(--ink); }
+.contract-open td { white-space: normal; }
+@media (max-width: 860px) { .contract-editor { grid-template-columns: minmax(0, 1fr); } }

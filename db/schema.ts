@@ -23,9 +23,10 @@ export const employees = pgTable("employees", {
   startDate: date("start_date", { mode: "string" }),
 });
 
-// Leave tables are defined in supabase/migrations; only the columns the app uses so far are listed.
+// Leave and contract tables are defined in supabase/migrations; only the columns the app uses so far are listed.
 export const leaveBalances = pgTable("leave_balances", { employeeId: text("employee_id").notNull() });
 export const absences = pgTable("absences", { employeeId: text("employee_id").notNull() });
+export const contracts = pgTable("contracts", { employeeId: text("employee_id").notNull() });
 export const substitutes = pgTable("substitutes", { employeeId: text("employee_id") });
 
 export const employeeInvitations = pgTable("employee_invitations", {
