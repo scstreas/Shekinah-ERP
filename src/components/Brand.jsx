@@ -59,12 +59,11 @@ function ClockIllustration() {
 
 export function BrandPanel() {
   return (
-    <section className="brand-panel" aria-label="Shekinah Christian School employee timecards">
+    <section className="brand-panel" aria-label="Shekinah Christian School ERP System">
       <SchoolBrand />
       <div className="brand-copy">
         <p className="eyebrow brand-eyebrow">Faculty &amp; Staff</p>
-        <p className="brand-title">Employee<br /><em>Timecards.</em></p>
-        <p className="brand-description">The timekeeping portal for Shekinah Christian School staff.</p>
+        <p className="brand-title">ERP<br /><em>System</em></p>
       </div>
       <ClockIllustration />
       <div className="brand-footer"><Clock3 size={15} aria-hidden="true" /> Staff timekeeping<span /></div>
