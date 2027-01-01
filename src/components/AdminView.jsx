@@ -84,7 +84,7 @@ function PaySettings({ employee, onSaved }) {
   return (
     <form className="pay-settings" onSubmit={save}>
       <label className="stack-field">
-        <span>Annual salary</span>
+        <span>{employee.hourlyRate ? 'Fixed yearly pay' : 'Annual salary'}</span>
         <span className="affix-input">
           <span aria-hidden="true">$</span>
           <input type="number" inputMode="decimal" min="0" step="0.01" value={salary} placeholder="e.g. 40560" onChange={(e) => { setSalary(e.target.value); setSaved(false) }} />
@@ -93,7 +93,7 @@ function PaySettings({ employee, onSaved }) {
       <label className="stack-field">
         <span>FTE</span>
         <span className="affix-input">
-          <input type="number" inputMode="decimal" min="1" max="150" step="0.1" value={fte} onChange={(e) => { setFte(e.target.value); setSaved(false) }} />
+          <input type="number" inputMode="decimal" min="1" max="150" step="1" value={fte} onChange={(e) => { setFte(e.target.value); setSaved(false) }} />
           <span aria-hidden="true">%</span>
         </span>
       </label>

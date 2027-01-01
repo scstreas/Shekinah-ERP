@@ -1,4 +1,4 @@
-import { pgTable, serial, text, timestamp, integer, date, numeric, boolean, uniqueIndex, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, timestamp, integer, date, numeric, boolean, uniqueIndex, index, uuid } from "drizzle-orm/pg-core";
 
 // One row per staff member, keyed by their Netlify Identity user ID.
 // Created when an administrator adds or invites them, or automatically the first time they sign in.
@@ -14,12 +14,22 @@ export const employees = pgTable("employees", {
   // old Excel timecards: hourly rate = annual salary / (2080 × FTE), regular pay = annual salary / 24.
   annualSalary: numeric("annual_salary", { precision: 12, scale: 2, mode: "number" }),
   fte: numeric({ precision: 5, scale: 4, mode: "number" }).notNull().default(1),
+  // Paid by the hour when set. annualSalary is then only fixed yearly pay on top, such as a medical allowance.
+  hourlyRate: numeric("hourly_rate", { precision: 8, scale: 2, mode: "number" }),
   // Inactive staff (e.g. no longer at the school) are hidden from payroll and can't sign in.
   active: boolean().notNull().default(true),
   // Non-exempt (hourly / overtime-eligible) staff enter weekly timecards and appear on the payroll
   // page. Exempt staff, such as the administrator, don't track hours and are left off payroll.
   nonExempt: boolean("non_exempt").notNull().default(true),
+  authUserId: uuid("auth_user_id").unique(),
+  startDate: date("start_date", { mode: "string" }),
 });
+
+// Leave and contract tables are defined in supabase/migrations; only the columns the app uses so far are listed.
+export const leaveBalances = pgTable("leave_balances", { employeeId: text("employee_id").notNull() });
+export const absences = pgTable("absences", { employeeId: text("employee_id").notNull() });
+export const contracts = pgTable("contracts", { employeeId: text("employee_id").notNull() });
+export const substitutes = pgTable("substitutes", { employeeId: text("employee_id") });
 
 export const employeeInvitations = pgTable("employee_invitations", {
   employeeId: text("employee_id").primaryKey().references(() => employees.id, { onDelete: "cascade" }),

@@ -18,6 +18,9 @@ import {
 } from "../../src/lib/calendar.js";
 import { payrollTotals } from "../../src/lib/pay.js";
 import { type AuthUser, HttpError, authenticate, handleError, json, readBody, requireAdmin, upsertEmployee } from "../shared/auth.ts";
+import { contractRoutes } from "./contracts.ts";
+import { recordRoutes } from "./records.ts";
+import { leaveRoutes } from "./leave.ts";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -64,6 +67,7 @@ const publicEmployee = (person: Employee) => ({
   fullName: person.fullName,
   annualSalary: person.annualSalary,
   fte: person.fte,
+  hourlyRate: person.hourlyRate,
   active: person.active,
   nonExempt: person.nonExempt,
   // Added by an administrator but not invited yet, so they can't sign in to submit their own timecard.
@@ -153,13 +157,12 @@ const sumMinutes = (entries: Entry[]) => entries.reduce((sum, e) => sum + entryM
 /** Hours and status for each week of a payroll, for one employee. */
 async function payrollFor(person: Employee, payDate: string) {
   const weeks = weeksForPayroll(payDate);
-  const [entries, cards] = await Promise.all([
-    entriesBetween([person.id], weeks[0], weekEnd(weeks[weeks.length - 1])),
-    db
-      .select()
-      .from(weeklyTimecards)
-      .where(and(eq(weeklyTimecards.employeeId, person.id), inArray(weeklyTimecards.weekStart, weeks))),
-  ]);
+  // One query at a time: see the note in netlify/functions/employees.ts.
+  const entries = await entriesBetween([person.id], weeks[0], weekEnd(weeks[weeks.length - 1]));
+  const cards = await db
+    .select()
+    .from(weeklyTimecards)
+    .where(and(eq(weeklyTimecards.employeeId, person.id), inArray(weeklyTimecards.weekStart, weeks)));
   return {
     payDate,
     cutoff: payrollCutoff(payDate),
@@ -188,12 +191,10 @@ async function getWeek(user: AuthUser, url: URL) {
   const weekStart = requireWeek(url.searchParams.get("start"));
   const person = await resolveEmployee(user, url.searchParams.get("employee"));
   const end = weekEnd(weekStart);
-  const [entries, timecard, days, payroll] = await Promise.all([
-    entriesBetween([person.id], weekStart, end),
-    getWeeklyTimecard(person.id, weekStart),
-    holidaysBetween(weekStart, end),
-    payrollFor(person, payrollForWeek(weekStart)),
-  ]);
+  const entries = await entriesBetween([person.id], weekStart, end);
+  const timecard = await getWeeklyTimecard(person.id, weekStart);
+  const days = await holidaysBetween(weekStart, end);
+  const payroll = await payrollFor(person, payrollForWeek(weekStart));
   return json({ employee: publicEmployee(person), weekStart, weekEnd: end, entries, timecard, holidays: days, payroll });
 }
 
@@ -370,12 +371,10 @@ async function withdrawWeek(user: AuthUser, req: Request) {
 async function payrollRows(payDate: string) {
   const weeks = weeksForPayroll(payDate);
   const last = weekEnd(weeks[weeks.length - 1]);
-  const [staff, entries, cards, openNow] = await Promise.all([
-    db.select().from(employees).orderBy(asc(employees.fullName), asc(employees.email)),
-    entriesBetween(null, weeks[0], last),
-    db.select().from(weeklyTimecards).where(inArray(weeklyTimecards.weekStart, weeks)),
-    db.select({ employeeId: timeEntries.employeeId }).from(timeEntries).where(isNull(timeEntries.clockOut)),
-  ]);
+  const staff = await db.select().from(employees).orderBy(asc(employees.fullName), asc(employees.email));
+  const entries = await entriesBetween(null, weeks[0], last);
+  const cards = await db.select().from(weeklyTimecards).where(inArray(weeklyTimecards.weekStart, weeks));
+  const openNow = await db.select({ employeeId: timeEntries.employeeId }).from(timeEntries).where(isNull(timeEntries.clockOut));
   const openSet = new Set(openNow.map((r) => r.employeeId));
   // Exempt staff (such as the administrator) don't keep timecards and are left off payroll.
   const payrollStaff = staff.filter((person) => person.nonExempt);
@@ -619,6 +618,13 @@ export default async (req: Request, _context: Context) => {
     if (path === "/api/clock/in" && method === "POST") return await clockIn(user, req);
     if (path === "/api/clock/out" && method === "POST") return await clockOut(user);
     if (path === "/api/holidays" && method === "GET") return await listHolidays(url);
+
+    const leave = await leaveRoutes(user, req, url, path);
+    if (leave) return leave;
+    const contract = await contractRoutes(user, req, url, path);
+    if (contract) return contract;
+    const record = await recordRoutes(user, req, url, path);
+    if (record) return record;
 
     if (path.startsWith("/api/admin/")) {
       requireAdmin(user);

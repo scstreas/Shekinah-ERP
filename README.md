@@ -2,8 +2,9 @@
 
 A mobile-friendly timecard portal for Shekinah Christian School staff, built with React + Vite and running entirely on Netlify:
 
-- **Sign-in:** Netlify Identity (invite only)
-- **Data:** Netlify Database (managed Postgres) via Drizzle ORM
+- **Sign-in:** Supabase Auth (invite only). Admins have `app_metadata.role = "admin"`.
+- **Data:** Supabase Postgres via Drizzle ORM; schema in `supabase/migrations/`.
+- **Settings:** `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, and the secrets `SUPABASE_SECRET_KEY` and `DATABASE_URL` (transaction pooler).
 - **API:** Netlify Server (`netlify/server/index.ts`, serves `/api/*`), plus a Netlify Function for employee management and invitations (`netlify/functions/employees.ts`). Account setup and email changes need the Identity operator token, which only Functions receive.
 
 ## What it does
@@ -27,6 +28,10 @@ The app replaces the per-employee Excel timecards used for non-exempt staff, and
 **Administrators** (users with the `admin` role) also get:
 - **Payroll**: every staff member's hours, overtime and gross pay for a payroll date, with the status of each week. Open a staff member to set their annual salary and FTE, edit their times, and approve or return each week. Export the payroll as a CSV.
 - **Employees**: add staff with their name, email, annual salary and FTE; email them an invitation (now or later) and resend it; change their email address (this also changes the address they sign in with); and mark people inactive when they leave. Inactive staff are hidden from payroll and can't sign in. Administrators can **enter time for non-exempt staff before inviting them** ("Enter time" on the Employees tab) and approve those weeks without a submission; the hours move to the person's account when they're invited or first sign in.
+- **Contracts**: one current contract per person per school year. Works out FTE (full day, secondary periods, hours, or by hand), salary (education level and years of service on the scale, or an agreed amount), medical allowance, additional pay, partial years and the paycheck. Pay is Exempt salary, Non-Exempt salary or Non-Exempt hourly, and FTE is kept to two decimal places. The arithmetic is in `src/lib/contracts.js` (`npm test`); amounts are set per year under **Salary rules**.
+- **Agreements**: PDFs are built from shared wording (`src/lib/agreement.js` explains the markup), and any section can be reworded for one person. Offering a contract freezes its figures and PDF. Staff sign first under **My contract**, then an administrator signs for the school; each signature records the time, account, address and the document's fingerprint. Paper signatures can be recorded with a scan. Signed contracts can be renewed into the next school year.
+- **Records**: a job description library, and each employee's position, scale placement, credentials and licenses. Files are stored in the database.
+- The wording of agreements and the school's salary amounts live only in the database. Keep them out of this repository.
 - **Holidays**: school holidays and days off, shown in red on everyone's timecard. Add them one at a time or **import an Excel (.xlsx) file**: a column for the name, a column for the date, and an "X" for regular holidays, like the holidays sheet in the old timecard workbook. The import shows a preview first.
 
 ## Pay rules (from the spreadsheet)
@@ -40,8 +45,8 @@ The app replaces the per-employee Excel timecards used for non-exempt staff, and
 
 ## Setting up accounts
 
-1. Open Manage and search for **Identity**. Set registration to **Invite only**.
-2. Invite yourself, accept the email invitation, then give your user the **`admin`** role in the Identity user list. (The first administrator has to be set up there.)
+1. In Supabase Authentication, turn off new user sign-ups and set the Site URL.
+2. Create your own user, then set its role: `update auth.users set raw_app_meta_data = raw_app_meta_data || '{"role":"admin"}' where email = 'you@example.org';`
 3. Add everyone else on the **Employees** tab and select **Write invite**. Review or edit the subject and the how-to message before sending. The app sends it from `noreply@shekinahchristian.org` and adds a one-time link to choose a password. The link expires after seven days; sending a new invitation replaces the previous app link.
 
 To change the shared default, open **Employees → Edit invitation template** and select **Save template**. Use `{{name}}` to personalize the subject or message and `{{timecard_instructions}}` to include the optional instructions for non-exempt staff. Changes to an individual invitation do not update the shared template.
@@ -50,7 +55,9 @@ For extra safety, the API rejects any account that wasn't created from an invita
 
 ### Microsoft 365 invitation delivery
 
-Invitations sent from the Employees tab use Microsoft Graph. Netlify Identity still handles sign-in and password recovery. Give the Microsoft Entra application send access to `noreply@shekinahchristian.org` with the `Application Mail.Send` role scoped to that mailbox in Exchange Online. Do not also grant unscoped `Mail.Send`, which would expand the app's access. The sender address must be the Graph mailbox's user principal name.
+Invitations sent from the Employees tab use Microsoft Graph. Supabase Auth handles sign-in and password recovery. Give the Microsoft Entra application send access to `noreply@shekinahchristian.org` with the `Application Mail.Send` role scoped to that mailbox in Exchange Online. Do not also grant unscoped `Mail.Send`, which would expand the app's access. The sender address must be the Graph mailbox's user principal name.
+
+
 
 The Netlify Function reads `M365_TENANT_ID`, `M365_CLIENT_ID`, and `M365_CLIENT_SECRET`. Keep the secret in the server-side environment, never in the browser or repository. Previews without these settings can show and edit the template but won't send email. To verify production delivery, send an invitation to a test mailbox, check the sender and message in the inbox, and follow the setup link.
 
@@ -61,14 +68,6 @@ npm ci
 netlify dev
 ```
 
-Netlify Identity doesn't run under `netlify dev`, so sign-in only works on a deployed site (including Deploy Previews).
-
 ## Database changes
 
-The schema lives in `db/schema.ts`. After changing it, generate a migration:
-
-```sh
-npx drizzle-kit generate --name describe_the_change
-```
-
-Netlify applies migrations in `netlify/database/migrations/` automatically on deploy.
+Add a SQL file to `supabase/migrations/` (with row-level security for any new table), apply it in Supabase, and update `db/schema.ts`.

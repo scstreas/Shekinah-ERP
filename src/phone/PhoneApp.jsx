@@ -168,7 +168,7 @@ export default function PhoneApp({ me, onLogout, onProfileChange, onFullSite }) 
                   />
                   <p className="phone-footnote">
                     Overtime is time physically worked over 40 hours in a Sunday–Saturday week, paid at 1.5× your hourly rate
-                    (annual salary ÷ (2080 × FTE)). Tap a week to see or change its times.
+                    (annual salary ÷ (2080 × FTE), or your set rate if you’re paid by the hour). Tap a week to see or change its times.
                   </p>
                 </>
               ) : (

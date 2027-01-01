@@ -4,7 +4,7 @@ import {
 } from 'lucide-react'
 import {
   AuthError, MissingIdentityError, acceptInvite, login, requestPasswordRecovery, updateUser,
-} from '@netlify/identity'
+} from '../lib/auth.js'
 import { BrandPanel } from './Brand.jsx'
 
 function AuthLayout({ kicker, title, intro, children }) {

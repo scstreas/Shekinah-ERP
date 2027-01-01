@@ -5,7 +5,6 @@
 // creating accounts and changing their email address needs the Identity operator token, which the
 // platform provides to Functions.
 import { createHash, randomBytes } from "node:crypto";
-import { admin, getIdentityConfig, verifyRequestOrigin } from "@netlify/identity";
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { employeeInvitations, employees, invitationTemplates, timeEntries, weeklyTimecards } from "../../db/schema.ts";
@@ -15,6 +14,7 @@ import {
 } from "../../src/lib/invitation.js";
 import { HttpError, authenticate, handleError, json, readBody, rekeyEmployee, requireAdmin, upsertEmployee } from "../shared/auth.ts";
 import { invitationMailConfigured, sendInvitationMail } from "../shared/invitation-mail.ts";
+import { admin, supabaseAdmin } from "../shared/identity.ts";
 
 type Employee = typeof employees.$inferSelect;
 type IdentityUser = Awaited<ReturnType<typeof admin.getUser>>;
@@ -27,15 +27,13 @@ const hashToken = (token: string) => createHash("sha256").update(token).digest("
 const invalidInvite = () => new HttpError(410, "This invitation is expired or no longer valid. Ask the school office for a new one.");
 
 async function requireIdentity() {
-  if (!(await getIdentityConfig())?.token) {
+  if (!supabaseAdmin()) {
     throw new HttpError(503, "Account setup and email changes only work on the deployed site.");
   }
 }
 
 function requireSameOrigin(req: Request) {
-  try {
-    verifyRequestOrigin(req);
-  } catch {
+  if (req.headers.get("origin") !== new URL(req.url).origin) {
     throw new HttpError(403, "Open the timecards app directly to continue.");
   }
 }
@@ -98,7 +96,14 @@ function cleanSalary(value: unknown) {
 function cleanFte(value: unknown) {
   const fte = Number(value);
   if (!Number.isFinite(fte) || fte <= 0 || fte > 1.5) throw new HttpError(400, "FTE must be between 1% and 150% (100% = full time).");
-  return Math.round(fte * 10000) / 10000;
+  return Math.max(0.01, Math.round(fte * 100) / 100);
+}
+
+function cleanRate(value: unknown) {
+  if (value === null || value === undefined || value === "") return null;
+  const rate = Number(value);
+  if (!Number.isFinite(rate) || rate < 0.01 || rate > 1000) throw new HttpError(400, "Enter a valid hourly rate.");
+  return Math.round(rate * 100) / 100;
 }
 
 async function findEmployee(id: string) {
@@ -142,17 +147,16 @@ async function listEmployees() {
     }
   }
 
-  const [rows, hours, cardRows, invitations, [template]] = await Promise.all([
-    db.select().from(employees).orderBy(asc(employees.fullName), asc(employees.email)),
-    db
-      .select({ employeeId: timeEntries.employeeId, count: sql<number>`count(*)::int` })
-      .from(timeEntries)
-      .groupBy(timeEntries.employeeId),
-    db.selectDistinct({ employeeId: weeklyTimecards.employeeId }).from(weeklyTimecards),
-    db.select({ employeeId: employeeInvitations.employeeId, sentAt: employeeInvitations.sentAt, expiresAt: employeeInvitations.expiresAt }).from(employeeInvitations),
-    db.select({ subject: invitationTemplates.subject, message: invitationTemplates.message, timecardInstructions: invitationTemplates.timecardInstructions })
-      .from(invitationTemplates).where(eq(invitationTemplates.id, SHARED_TEMPLATE_ID)),
-  ]);
+  // One at a time: sending these together through Supabase's connection pooler is the suspected cause of list failures.
+  const rows = await db.select().from(employees).orderBy(asc(employees.fullName), asc(employees.email));
+  const hours = await db
+    .select({ employeeId: timeEntries.employeeId, count: sql<number>`count(*)::int` })
+    .from(timeEntries)
+    .groupBy(timeEntries.employeeId);
+  const cardRows = await db.selectDistinct({ employeeId: weeklyTimecards.employeeId }).from(weeklyTimecards);
+  const invitations = await db.select({ employeeId: employeeInvitations.employeeId, sentAt: employeeInvitations.sentAt, expiresAt: employeeInvitations.expiresAt }).from(employeeInvitations);
+  const [template] = await db.select({ subject: invitationTemplates.subject, message: invitationTemplates.message, timecardInstructions: invitationTemplates.timecardInstructions })
+    .from(invitationTemplates).where(eq(invitationTemplates.id, SHARED_TEMPLATE_ID));
   const cardOwners = new Set(cardRows.map((r) => r.employeeId));
   const byId = new Map((identityUsers ?? []).map((u) => [u.id, u]));
   const entryCounts = new Map(hours.map((h) => [h.employeeId, Number(h.count)]));
@@ -180,6 +184,7 @@ async function listEmployees() {
         fte: person.fte,
         active: person.active,
         nonExempt: person.nonExempt,
+        hourlyRate: person.hourlyRate,
         isAdmin: Boolean(account?.roles?.includes("admin")),
         status,
         invitedAt: invitation?.sentAt ?? account?.invitedAt ?? null,
@@ -206,6 +211,7 @@ async function createEmployee(req: Request) {
       annualSalary: cleanSalary(body.annualSalary),
       fte: body.fte !== undefined ? cleanFte(body.fte) : 1,
       nonExempt: body.nonExempt !== undefined ? Boolean(body.nonExempt) : true,
+      hourlyRate: body.nonExempt === false ? null : cleanRate(body.hourlyRate),
     })
     .returning();
 
@@ -227,6 +233,8 @@ async function updateEmployee(req: Request, id: string, actingUserId: string) {
     if (body.annualSalary !== undefined) set.annualSalary = cleanSalary(body.annualSalary);
     if (body.fte !== undefined) set.fte = cleanFte(body.fte);
     if (body.nonExempt !== undefined) set.nonExempt = Boolean(body.nonExempt);
+    if (body.hourlyRate !== undefined) set.hourlyRate = cleanRate(body.hourlyRate);
+    if (!(set.nonExempt ?? person.nonExempt)) set.hourlyRate = null; // only non-exempt staff are paid by the hour
     if (body.active !== undefined) {
       if (!body.active && id === actingUserId) throw new HttpError(400, "You can't make your own account inactive.");
       set.active = Boolean(body.active);
@@ -396,6 +404,13 @@ async function deleteEmployee(id: string) {
   ]);
   if (entry || card) {
     throw new HttpError(409, "This employee has hours on their timecard, so they can't be deleted. Make them inactive instead.");
+  }
+  const used = await db.execute(sql`select 1 from absences where employee_id = ${id}
+    union all select 1 from leave_balances where employee_id = ${id}
+    union all select 1 from contracts where employee_id = ${id}
+    union all select 1 from substitutes where employee_id = ${id} limit 1`);
+  if ((used as unknown as unknown[]).length) {
+    throw new HttpError(409, "This employee has leave or contract records, so they can't be deleted. Make them inactive instead.");
   }
   await db.delete(employees).where(eq(employees.id, id));
   return json({ ok: true });
