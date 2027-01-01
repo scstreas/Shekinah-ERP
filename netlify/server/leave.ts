@@ -123,7 +123,7 @@ async function saveBalance(req: Request) {
   if ((adjustSick || adjustPersonal) && (!reason || !approvedBy)) throw new HttpError(400, "Give a reason and who approved the adjustment.");
   await db.execute(sql`insert into leave_balances (employee_id, school_year_id, leave_fte, months_worked, prior_sick_unused,
       sick_adjustment, personal_adjustment, adjustment_reason, approved_by)
-    values (${text(body.employeeId, 100)}, ${number(body.yearId, "School year", 1, 1e9)}, ${number(body.leaveFte, "FTE", 0, 1.5)},
+    values (${text(body.employeeId, 100)}, ${number(body.yearId, "School year", 1, 1e9)}, ${Math.round(number(body.leaveFte, "FTE", 0, 1.5) * 100) / 100},
       ${number(body.monthsWorked, "Months worked", 0, 12)}, ${number(body.priorSickUnused || 0, "Last year's sick hours", -2000, 2000)},
       ${adjustSick}, ${adjustPersonal}, ${reason}, ${approvedBy})
     on conflict (employee_id, school_year_id) do update set leave_fte = excluded.leave_fte, months_worked = excluded.months_worked,

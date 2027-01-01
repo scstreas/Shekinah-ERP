@@ -90,7 +90,7 @@ function Allowances({ data, run, busy }) {
         <form className="leave-editor" onSubmit={save}>
           <h3 className="editor-title">{form.name} · {year.name}</h3>
           <div className="holiday-form">
-            <Field {...f} name="leaveFte" label="FTE for leave" type="number" min="0" max="1.5" step="0.0001" required />
+            <Field {...f} name="leaveFte" label="FTE for leave" type="number" min="0" max="1.5" step="0.01" required />
             <Field {...f} name="monthsWorked" label="Months worked (of 12)" type="number" min="0" max="12" step="0.5" required />
             <Field {...f} name="priorSickUnused" label="Last year’s unused sick hours" type="number" step="0.01" />
             <Field {...f} name="sickAdjustment" label="Extra sick hours (+/−)" type="number" step="0.01" />

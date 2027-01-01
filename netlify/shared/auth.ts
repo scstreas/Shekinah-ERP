@@ -78,6 +78,7 @@ export async function rekeyEmployee(person: Employee, identityId: string, transa
           fte: person.fte,
           active: person.active,
           nonExempt: person.nonExempt,
+          hourlyRate: person.hourlyRate,
         })
         .where(eq(employees.id, identityId));
     } else {

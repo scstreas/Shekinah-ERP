@@ -37,7 +37,7 @@ export default function MyContracts() {
         return (
           <article key={c.id} className="my-contract">
             <h3>{c.position} · {c.yearName}</h3>
-            <p className="muted-note">{formatRange(c.startDate, c.endDate)} · {formatFte(c.fte)} FTE · {formatMoney(c.total)} in {c.payCount} paychecks of {formatMoney(c.paycheck)} before taxes</p>
+            <p className="muted-note">{formatRange(c.startDate, c.endDate)} · {formatFte(c.fte)} FTE · {c.payType === 'hourly' ? `${formatMoney(c.hourlyRate)} an hour${c.paycheck ? `, plus ${formatMoney(c.paycheck)} in each of ${c.payCount} paychecks` : ''}, before taxes` : `${formatMoney(c.total)} in ${c.payCount} paychecks of ${formatMoney(c.paycheck)} before taxes`}</p>
             <p>
               {c.status === 'signed' ? `Signed ${formatShortDate(c.signedOn)}` : c.status === 'ended' ? 'Ended'
                 : mine ? `You signed ${new Date(mine.signedAt).toLocaleString()}. Waiting for the school to sign.`

@@ -386,7 +386,7 @@ export function PayrollSummary({ payroll, employee, weekStart, liveMinutes, onSe
         </tbody>
         {t.hasSalary && (
           <tbody>
-            <tr><th scope="row" colSpan={2}>Annual salary <small>FTE {formatFte(t.fte)}</small></th><td className="num">{formatSalary(t.annualSalary)}</td></tr>
+            <tr><th scope="row" colSpan={2}>{t.isHourly ? 'Fixed yearly pay' : 'Annual salary'} <small>FTE {formatFte(t.fte)}</small></th><td className="num">{formatSalary(t.annualSalary)}</td></tr>
             <tr><th scope="row" colSpan={2}>Hourly rate</th><td className="num">{formatMoney(t.hourlyRate)}</td></tr>
             <tr><th scope="row" colSpan={2}>Regular pay</th><td className="num">{formatMoney(t.regularPay)}</td></tr>
             <tr><th scope="row" colSpan={2}>Overtime pay</th><td className="num">{formatMoney(t.overtimePay)}</td></tr>
@@ -394,7 +394,7 @@ export function PayrollSummary({ payroll, employee, weekStart, liveMinutes, onSe
           </tbody>
         )}
       </table>
-      {!t.hasSalary && <p className="muted-note">Pay amounts appear here once the school office enters the annual salary.</p>}
+      {!t.hasSalary && <p className="muted-note">Pay amounts appear here once the school office enters your pay.</p>}
     </section>
   )
 }
@@ -404,8 +404,8 @@ export function Instructions() {
     <aside className="instructions">
       <Info size={18} aria-hidden="true" />
       <div>
-        <p>Please enter the <strong>physical hours you worked</strong>. You will be paid your agreed-upon salary plus any overtime.</p>
-        <p>Overtime is hours physically worked over the regular 40 hours in a week (Sunday–Saturday). Overtime is paid at 1.5× your calculated hourly rate: annual salary ÷ (2080 × FTE).</p>
+        <p>Please enter the <strong>physical hours you worked</strong>. You will be paid your agreed-upon salary, or your hourly rate for the hours you work, plus any overtime.</p>
+        <p>Overtime is hours physically worked over the regular 40 hours in a week (Sunday–Saturday). Overtime is paid at 1.5× your calculated hourly rate: annual salary ÷ (2080 × FTE), or your set rate if you’re paid by the hour.</p>
         <p>Enter time as hh:mm AM or PM. Shortcuts like <strong>7:45a</strong>, <strong>345p</strong> or <strong>15:45</strong> work too. Tab or Enter moves down to the next In/Out.</p>
         <p>Use the extra In/Out rows if you leave and come back during the day.</p>
       </div>

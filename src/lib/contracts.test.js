@@ -24,6 +24,8 @@ test('FTE by every method, never above full time', () => {
   assert.equal(fte('hours', 50), 1)
   assert.equal(fte('manual', '0.57'), 0.57)
   assert.equal(fte('hours', ''), null)
+  assert.equal(fte('periods', null, periods('Other', 'Other', 'Other', 'Other', 'Other')), 0.63) // two decimal places
+  assert.equal(calculateFte({ fteMethod: 'day', workload: 6, fullLoad: 8 }, rules), 0.75) // this position's own full day
 })
 
 test('the scale rounds up to $5 and stops at the maximum years', () => {
@@ -33,8 +35,8 @@ test('the scale rounds up to $5 and stops at the maximum years', () => {
   assert.equal(scaleSalary({ ...rules, baseSalary: 30000 }, rules.lanes[1], 0), 30000)
 })
 
-test('aides use the first level plus a flat amount for their degree', () => {
-  assert.equal(figures({ aide: true, experienceYears: 2, fteMethod: 'manual', workload: 0.2 }).baseSalary, 6221)
+test('aides use the first level plus an amount for their degree, both by FTE', () => {
+  assert.equal(figures({ aide: true, experienceYears: 2, fteMethod: 'manual', workload: 0.2 }).baseSalary, 5661)
 })
 
 test('additional pay, hourly duties and medical allowance use total FTE', () => {
@@ -46,6 +48,27 @@ test('additional pay, hourly duties and medical allowance use total FTE', () => 
   assert.equal(f.contractTotal, 21702)
   assert.equal(figures({ fteMethod: 'manual', workload: 0.49 }).medical, 0)
   assert.equal(figures({ medical: false }).medical, 0)
+})
+
+test('hourly staff are paid by the hour, plus any fixed pay', () => {
+  const hourly = { payType: 'hourly', hourlyRate: 20, hoursPerWeek: 30, weeksPerYear: 40, fteMethod: 'hours', workload: 30, lane: '' }
+  const f = figures(hourly)
+  assert.deepEqual([f.fte, f.baseSalary, f.medical, f.contractTotal, f.fixedAnnual, f.perPaycheck, f.missing.length], [0.75, 24000, 1500, 25500, 1500, 62.5, 0])
+  const pay = payrollTotals([45 * 60, 30 * 60], { annualSalary: 1560, fte: 0.75, hourlyRate: 20 })
+  assert.deepEqual([pay.regularPay, pay.hourlyRate, pay.overtimePay], [1465, 21, 157.5])
+  assert.equal(payrollTotals([600], { annualSalary: null, fte: 1, hourlyRate: 20 }).grossPay, 200)
+  assert.equal(payrollTotals([600], {}).grossPay, null)
+  assert.equal(renewContract({ ...contract, ...hourly }, f, rules).hourlyRate, 20.6)
+  assert.equal(figures({ ...hourly, hourlyRate: '' }).missing.length, 1)
+  const words = agreementValues({ ...contract, ...hourly }, f, { yearName: 'x', offeredOn: '2030-05-01' })
+  assert.match(words.compensation, /^\$20\.00 per hour for hours worked, estimated at 30 hours per week for 40 weeks, plus \$1,500 medical allowance/)
+  assert.match(words.classification, /Non-Exempt hourly\. Overtime/)
+})
+
+test('exempt pay under the federal weekly minimum is pointed out', () => {
+  assert.equal(figures({ payType: 'exempt' }).belowExemptMinimum, true)
+  assert.equal(figures({ payType: 'exempt', agreedSalary: 40000 }).belowExemptMinimum, false)
+  assert.equal(figures({}).belowExemptMinimum, false)
 })
 
 test('a partial year reduces salary and medical, not additional pay', () => {

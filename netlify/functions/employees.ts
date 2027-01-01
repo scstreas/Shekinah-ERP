@@ -96,7 +96,14 @@ function cleanSalary(value: unknown) {
 function cleanFte(value: unknown) {
   const fte = Number(value);
   if (!Number.isFinite(fte) || fte <= 0 || fte > 1.5) throw new HttpError(400, "FTE must be between 1% and 150% (100% = full time).");
-  return Math.round(fte * 10000) / 10000;
+  return Math.max(0.01, Math.round(fte * 100) / 100);
+}
+
+function cleanRate(value: unknown) {
+  if (value === null || value === undefined || value === "") return null;
+  const rate = Number(value);
+  if (!Number.isFinite(rate) || rate < 0.01 || rate > 1000) throw new HttpError(400, "Enter a valid hourly rate.");
+  return Math.round(rate * 100) / 100;
 }
 
 async function findEmployee(id: string) {
@@ -177,6 +184,7 @@ async function listEmployees() {
         fte: person.fte,
         active: person.active,
         nonExempt: person.nonExempt,
+        hourlyRate: person.hourlyRate,
         isAdmin: Boolean(account?.roles?.includes("admin")),
         status,
         invitedAt: invitation?.sentAt ?? account?.invitedAt ?? null,
@@ -203,6 +211,7 @@ async function createEmployee(req: Request) {
       annualSalary: cleanSalary(body.annualSalary),
       fte: body.fte !== undefined ? cleanFte(body.fte) : 1,
       nonExempt: body.nonExempt !== undefined ? Boolean(body.nonExempt) : true,
+      hourlyRate: body.nonExempt === false ? null : cleanRate(body.hourlyRate),
     })
     .returning();
 
@@ -224,6 +233,8 @@ async function updateEmployee(req: Request, id: string, actingUserId: string) {
     if (body.annualSalary !== undefined) set.annualSalary = cleanSalary(body.annualSalary);
     if (body.fte !== undefined) set.fte = cleanFte(body.fte);
     if (body.nonExempt !== undefined) set.nonExempt = Boolean(body.nonExempt);
+    if (body.hourlyRate !== undefined) set.hourlyRate = cleanRate(body.hourlyRate);
+    if (!(set.nonExempt ?? person.nonExempt)) set.hourlyRate = null; // only non-exempt staff are paid by the hour
     if (body.active !== undefined) {
       if (!body.active && id === actingUserId) throw new HttpError(400, "You can't make your own account inactive.");
       set.active = Boolean(body.active);

@@ -74,7 +74,7 @@ const credentialColumns = sql`c.id, c.employee_id as "employeeId", coalesce(e.fu
   c.issuer, c.number, c.issued_on::text as "issuedOn", c.expires_on::text as "expiresOn", c.note, c.file_id as "fileId"`;
 
 async function getProfile(employeeId: string) {
-  const [profile] = await rows(sql`select position, lane, experience_years as "experienceYears", aide, job_description_id as "jobDescriptionId"
+  const [profile] = await rows(sql`select position, lane, experience_years as "experienceYears", aide, medical, job_description_id as "jobDescriptionId"
     from employee_profiles where employee_id = ${employeeId}`);
   const credentials = await rows(sql`select ${credentialColumns} from credentials c join employees e on e.id = c.employee_id
     where c.employee_id = ${employeeId} order by c.expires_on nulls last, c.name`);
@@ -83,7 +83,7 @@ async function getProfile(employeeId: string) {
   const lanes = await rows(sql`select lane->>'name' as name from salary_rules r join school_years y on y.id = r.school_year_id,
     jsonb_array_elements(r.lanes) with ordinality as l(lane, n) group by 1 order by min(l.n)`);
   return json({
-    profile: profile ?? { position: "", lane: "", experienceYears: 0, aide: false, jobDescriptionId: null },
+    profile: profile ?? { position: "", lane: "", experienceYears: 0, aide: false, medical: true, jobDescriptionId: null },
     credentials, jobs, lanes: lanes.map((l) => l.name),
   });
 }
@@ -92,12 +92,12 @@ async function saveProfile(user: AuthUser, req: Request, employeeId: string) {
   const body = await readBody(req);
   const [person] = await rows(sql`select id from employees where id = ${employeeId}`);
   if (!person) throw new HttpError(404, "That employee wasn't found.");
-  await db.execute(sql`insert into employee_profiles (employee_id, position, lane, experience_years, aide, job_description_id, updated_by)
+  await db.execute(sql`insert into employee_profiles (employee_id, position, lane, experience_years, aide, medical, job_description_id, updated_by)
     values (${employeeId}, ${text(body.position, 120)}, ${text(body.lane, 80)},
-      ${whole(number(body.experienceYears || 0, "Years of service", 0, 60), "Years of service")}, ${body.aide === true},
+      ${whole(number(body.experienceYears || 0, "Years of service", 0, 60), "Years of service")}, ${body.aide === true}, ${body.medical !== false},
       ${optionalId(body.jobDescriptionId, "Job description")}, ${user.email})
     on conflict (employee_id) do update set position = excluded.position, lane = excluded.lane, experience_years = excluded.experience_years,
-      aide = excluded.aide, job_description_id = excluded.job_description_id, updated_by = excluded.updated_by, updated_at = now()`);
+      aide = excluded.aide, medical = excluded.medical, job_description_id = excluded.job_description_id, updated_by = excluded.updated_by, updated_at = now()`);
 }
 
 async function saveCredential(user: AuthUser, req: Request, employeeId: string | null, id?: number) {

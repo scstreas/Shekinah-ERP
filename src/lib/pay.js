@@ -5,6 +5,9 @@
 //   Regular pay   = Annual salary / 24            (the set salary, every payroll)
 //   Overtime pay  = Overtime hours × hourly rate × 1.5
 //   Total gross   = Regular pay + Overtime pay
+//
+// Hourly staff: regular pay = hours up to 40 a week × hourly rate + any fixed yearly pay / 24, and the
+// fixed pay counts toward the overtime rate the same way a salary does.
 
 export const WEEKLY_OVERTIME_THRESHOLD = 40
 export const OVERTIME_MULTIPLIER = 1.5
@@ -16,19 +19,21 @@ export const weekOvertime = (hours) => (hours > WEEKLY_OVERTIME_THRESHOLD ? hour
 /**
  * Payroll totals for one employee.
  * @param {number[]} weekMinutes worked minutes for each week in the payroll
- * @param {{ annualSalary?: number | null, fte?: number | null }} employee
+ * @param {{ annualSalary?: number | null, fte?: number | null, hourlyRate?: number | null }} employee
  */
-export function payrollTotals(weekMinutes, { annualSalary, fte } = {}) {
+export function payrollTotals(weekMinutes, { annualSalary, fte, hourlyRate: wage } = {}) {
   const weekHours = weekMinutes.map((m) => m / 60)
   const overtimeByWeek = weekHours.map(weekOvertime)
   const totalHours = weekHours.reduce((a, b) => a + b, 0)
   const overtimeHours = overtimeByWeek.reduce((a, b) => a + b, 0)
-  const salary = Number(annualSalary)
+  const salary = Number(annualSalary) || 0
   const ratio = Number(fte ?? 1)
-  const hasSalary = Number.isFinite(salary) && salary > 0 && Number.isFinite(ratio) && ratio > 0
+  const rate = Number(wage) || 0
+  const isHourly = rate > 0
+  const hasSalary = (isHourly || salary > 0) && Number.isFinite(ratio) && ratio > 0
 
-  const hourlyRate = hasSalary ? salary / (FULL_TIME_HOURS_PER_YEAR * ratio) : null
-  const regularPay = hasSalary ? salary / PAYROLLS_PER_YEAR : null
+  const hourlyRate = hasSalary ? rate + salary / (FULL_TIME_HOURS_PER_YEAR * ratio) : null
+  const regularPay = hasSalary ? (totalHours - overtimeHours) * rate + salary / PAYROLLS_PER_YEAR : null
   const overtimePay = hasSalary ? overtimeHours * hourlyRate * OVERTIME_MULTIPLIER : null
 
   return {
@@ -38,7 +43,8 @@ export function payrollTotals(weekMinutes, { annualSalary, fte } = {}) {
     overtimeHours,
     regularHours: totalHours - overtimeHours,
     hasSalary,
-    annualSalary: hasSalary ? salary : null,
+    isHourly,
+    annualSalary: hasSalary && salary > 0 ? salary : null,
     fte: ratio,
     hourlyRate,
     regularPay,

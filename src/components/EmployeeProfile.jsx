@@ -50,10 +50,11 @@ export default function EmployeeProfile({ employeeId }) {
         </Select>
         <Field {...f} name="experienceYears" label="Years of service" type="number" min="0" max="60" step="1" />
         <Check {...f} name="aide" label="Aide" />
+        <Check {...f} name="medical" label="Medical allowance" />
         <button type="submit" className="secondary-button" disabled={busy}>Save placement</button>
         {saved && <span className="muted-note" role="status">Saved.</span>}
       </form>
-      <p className="muted-note">New contracts start with these details.</p>
+      <p className="muted-note">New contracts start with these details. The medical allowance follows total FTE across all of the person’s roles.</p>
       <h4 className="eyebrow leave-heading">Credentials and licenses</h4>
       {data.credentials.length > 0 && (
         <div className="payroll-table-wrap">

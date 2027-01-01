@@ -14,6 +14,8 @@ export const employees = pgTable("employees", {
   // old Excel timecards: hourly rate = annual salary / (2080 × FTE), regular pay = annual salary / 24.
   annualSalary: numeric("annual_salary", { precision: 12, scale: 2, mode: "number" }),
   fte: numeric({ precision: 5, scale: 4, mode: "number" }).notNull().default(1),
+  // Paid by the hour when set. annualSalary is then only fixed yearly pay on top, such as a medical allowance.
+  hourlyRate: numeric("hourly_rate", { precision: 8, scale: 2, mode: "number" }),
   // Inactive staff (e.g. no longer at the school) are hidden from payroll and can't sign in.
   active: boolean().notNull().default(true),
   // Non-exempt (hourly / overtime-eligible) staff enter weekly timecards and appear on the payroll

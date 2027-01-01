@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, download, readUpload } from '../lib/api.js'
 import { OPENING, splitSections } from '../lib/agreement.js'
-import { calculateContract, FTE_METHODS, paycheckDiffersFromPayroll, payItemAmount, PERIOD_TYPES, scaleSalary } from '../lib/contracts.js'
+import { calculateContract, FTE_METHODS, PAY_TYPES, paycheckDiffersFromPayroll, payItemAmount, PERIOD_TYPES, scaleSalary } from '../lib/contracts.js'
 import { formatFte, formatMoney, formatRange, formatShortDate } from '../lib/format.js'
 import { AgreementTemplates, JobDescriptions } from './ContractLibrary.jsx'
 import { Check, Field, FileField, Select, useRecords } from './fields.jsx'
@@ -9,6 +9,7 @@ import { ErrorBanner, today } from './ui.jsx'
 
 const SECTIONS = [['contracts', 'Contracts'], ['rules', 'Salary rules'], ['jobs', 'Job descriptions'], ['templates', 'Agreement wording']]
 const PILL = { draft: ['open', 'Draft'], offered: ['submitted', 'Offered'], signed: ['approved', 'Signed'], ended: ['returned', 'Ended'] }
+const FULL_LOAD = { periods: ['fullTimePeriods', 'Full-time periods'], day: ['fullTimeHoursDay', 'Full-time hours per day'], hours: ['fullTimeHours', 'Full-time hours per week'] }
 const WORKLOAD = { day: 'Hours per day', hours: 'Hours per week', manual: 'FTE (1 = full time)' }
 const range = (low, high) => (low !== null && high !== null ? `${formatMoney(low)} to ${formatMoney(high)}` : formatMoney(low ?? high))
 
@@ -26,7 +27,7 @@ function AdditionalPay({ items, onChange, addOns }) {
             <label className={`stack-field ${isHourly(item) ? 'short' : ''}`} key={key}><span>{label}</span><input type="number" required min="0" step={step} value={item[key] ?? ''} onChange={(e) => set(i, { [key]: e.target.value })} /></label>
           ))}
           {!isHourly(item) && <label className="check-field"><input type="checkbox" checked={item.oneTime === true} onChange={(e) => set(i, { oneTime: e.target.checked, fte: '' })} /><span>One time</span></label>}
-          <label className="stack-field short"><span>Adds FTE</span><input type="number" min="0" max="1" step="0.0001" placeholder="0" value={item.fte ?? ''} onChange={(e) => set(i, { fte: e.target.value })} /></label>
+          <label className="stack-field short"><span>Adds FTE</span><input type="number" min="0" max="1" step="0.01" placeholder="0" value={item.fte ?? ''} onChange={(e) => set(i, { fte: e.target.value })} /></label>
           <span className="contract-item-total">{formatMoney(payItemAmount(item))}</span>
           <button type="button" className="text-button" aria-label={`Remove ${item.name || 'item'}`} onClick={() => onChange(items.filter((_, j) => j !== i))}>Remove</button>
         </div>
@@ -83,7 +84,7 @@ function Wording({ template, custom, onChange }) {
   )
 }
 
-function Figures({ figures: f, nonExempt }) {
+function Figures({ figures: f }) {
   const line = (label, value, strong) => <div key={label} className={strong ? 'is-total' : ''}><dt>{label}</dt><dd>{value}</dd></div>
   return (
     <div className="contract-figures">
@@ -92,16 +93,18 @@ function Figures({ figures: f, nonExempt }) {
         {f.fullTimeSalary !== null && line('Full-time salary on the scale', formatMoney(f.fullTimeSalary))}
         {f.aideAddOn > 0 && line('Aide amount for degree', formatMoney(f.aideAddOn))}
         {f.isAgreed && f.ruleSalary !== null && line('Scale salary at this FTE', formatMoney(f.ruleSalary))}
-        {line(f.isAgreed ? 'Base salary (agreed)' : 'Base salary', formatMoney(f.baseSalary))}
+        {line(f.payType === 'hourly' ? 'Estimated wages' : f.isAgreed ? 'Base salary (agreed)' : 'Base salary', formatMoney(f.baseSalary))}
         {f.medical > 0 && line('Medical allowance', formatMoney(f.medical))}
         {f.items.map((i) => line(i.name || 'Additional pay', formatMoney(i.amount)))}
         {f.oneTime?.map((i) => line(`${i.name || 'Payment'} (one time, paid separately)`, formatMoney(i.amount)))}
         {f.proration !== 1 && line('Full-year total', formatMoney(f.annualTotal))}
         {line(f.proration === 1 ? 'Contract total' : `Contract total (${(f.proration * 100).toFixed(1)}% of the year)`, formatMoney(f.contractTotal), true)}
-        {line(`Each of ${f.payCount ?? '—'} paychecks, before taxes`, formatMoney(f.perPaycheck), true)}
+        {line('Pay type', PAY_TYPES[f.payType])}
+        {line(f.payType === 'hourly' ? `Fixed pay in each of ${f.payCount ?? '—'} paychecks` : `Each of ${f.payCount ?? '—'} paychecks, before taxes`, formatMoney(f.perPaycheck), true)}
       </dl>
       {f.missing.length > 0 && <ul className="contract-missing">{f.missing.map((m) => <li key={m}>{m}</li>)}</ul>}
-      {nonExempt !== false && paycheckDiffersFromPayroll(f) && (
+      {f.belowExemptMinimum && <p className="leave-warning">This is under the $684 a week that federal law requires for most exempt positions. Teachers are not subject to that minimum.</p>}
+      {f.payType !== 'exempt' && paycheckDiffersFromPayroll(f) && (
         <p className="muted-note">The Payroll tab pays the full-year total ÷ 24 every payroll, so it won’t match this contract’s paycheck.</p>
       )}
     </div>
@@ -114,15 +117,16 @@ function ContractForm({ initial, data, run, busy, onClose }) {
   const f = { form, setForm }
   const taken = new Set(contracts.filter((c) => c.status !== 'ended').map((c) => c.employeeId))
   const lanes = rules.lanes.map((l) => l.name)
+  const hourly = form.payType === 'hourly'
   const template = templates.find((t) => String(t.id) === String(form.templateId))
   const job = jobs.find((j) => String(j.id) === String(form.jobDescriptionId))
   function pickEmployee(next) {
     const person = staff.find((s) => s.id === next.employeeId)
-    setForm(person ? { ...next, position: person.position || next.position, lane: person.lane, experienceYears: person.experienceYears, aide: person.aide, jobDescriptionId: person.jobDescriptionId ?? '' } : next)
+    setForm(person ? { ...next, position: person.position || next.position, lane: person.lane, experienceYears: person.experienceYears, aide: person.aide, medical: person.medical, payType: person.payType, hourlyRate: person.hourlyRate ?? '', jobDescriptionId: person.jobDescriptionId ?? '' } : next)
   }
   function pickMethod(next) {
     const periods = next.periods?.length ? next.periods : Array.from({ length: Math.round(rules.fullTimePeriods) }, () => ({ type: 'Not assigned', description: '' }))
-    setForm({ ...next, periods, workload: '' })
+    setForm({ ...next, periods, workload: '', fullLoad: '' })
   }
   async function save(e) {
     e.preventDefault()
@@ -149,11 +153,18 @@ function ContractForm({ initial, data, run, busy, onClose }) {
             <Select form={form} setForm={pickMethod} name="fteMethod" label="Work out from">
               {Object.entries(FTE_METHODS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </Select>
-            {WORKLOAD[form.fteMethod] && <Field {...f} name="workload" label={WORKLOAD[form.fteMethod]} type="number" min="0.01" max={{ manual: 1.5, day: 24, hours: 80 }[form.fteMethod]} step={form.fteMethod === 'manual' ? '0.0001' : '0.01'} required />}
+            {WORKLOAD[form.fteMethod] && <Field {...f} name="workload" label={WORKLOAD[form.fteMethod]} type="number" min="0.01" max={{ manual: 1.5, day: 24, hours: 80 }[form.fteMethod]} step="0.01" required />}
+            {FULL_LOAD[form.fteMethod] && <Field {...f} name="fullLoad" label={FULL_LOAD[form.fteMethod][1]} type="number" min="0.01" max="80" step="0.01" placeholder={String(rules[FULL_LOAD[form.fteMethod][0]])} />}
           </div>
           {form.fteMethod === 'periods' && <Periods periods={form.periods} onChange={(periods) => setForm({ ...form, periods })} />}
-          <h4 className="eyebrow leave-heading">Salary</h4>
+          <h4 className="eyebrow leave-heading">Pay</h4>
           <div className="holiday-form">
+            <Select {...f} name="payType" label="Pay type">{Object.entries(PAY_TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</Select>
+            {hourly && <>
+              <Field {...f} name="hourlyRate" label="Hourly rate" type="number" min="0.01" max="1000" step="0.01" required />
+              <Field {...f} name="hoursPerWeek" label="Hours per week" type="number" min="0.01" max="80" step="0.01" required />
+              <Field {...f} name="weeksPerYear" label="Weeks per year" type="number" min="1" max="53" step="1" required />
+            </>}
             <Select {...f} name="lane" label="Education level">
               <option value="">{lanes.length ? 'Not on the scale' : 'None'}</option>
               {form.lane && !lanes.includes(form.lane) && <option value={form.lane}>{form.lane} (not on this year’s scale)</option>}
@@ -163,11 +174,11 @@ function ContractForm({ initial, data, run, busy, onClose }) {
             <Check {...f} name="aide" label="Aide" />
             <Check {...f} name="medical" label="Medical allowance" />
           </div>
-          <div className="holiday-form">
+          {!hourly && <><div className="holiday-form">
             <Field {...f} name="agreedSalary" label="Agreed base salary" type="number" min="0" step="0.01" placeholder="Use the scale" />
             <Field {...f} name="agreedReason" label="Reason, if it differs from the scale" type="text" maxLength={500} grow />
           </div>
-          <p className="muted-note">Enter an agreed salary for office positions. Use the amount for this person’s FTE, before the medical allowance and additional pay.</p>
+          <p className="muted-note">Enter an agreed salary for office positions. Use the amount for this person’s FTE, before the medical allowance and additional pay.</p></>}
           <AdditionalPay items={form.stipends} onChange={(stipends) => setForm({ ...form, stipends })} addOns={rules.addOns} />
           <h4 className="eyebrow leave-heading">Paychecks</h4>
           <div className="holiday-form">
@@ -184,7 +195,7 @@ function ContractForm({ initial, data, run, busy, onClose }) {
           {template && <Wording key={template.id} template={template} custom={form.customSections ?? {}} onChange={(customSections) => setForm({ ...form, customSections })} />}
           {job && (job.salaryLow !== null || job.salaryHigh !== null) && <p className="muted-note">Suggested full-time salary for {job.title}: {range(job.salaryLow, job.salaryHigh)}</p>}
         </div>
-        <Figures figures={calculateContract(form, rules)} nonExempt={form.nonExempt} />
+        <Figures figures={calculateContract(form, rules)} />
       </div>
       <div className="contract-buttons">
         <button type="submit" className="secondary-button" disabled={busy}>Save draft</button>
@@ -247,7 +258,7 @@ function ContractRow({ contract: c, run, busy, setError, onEdit, onCopy, onRenew
         <td>{formatRange(c.startDate, c.endDate)}</td>
         <td className="num">{f.fte === null ? '—' : formatFte(f.fte)}</td>
         <td className="num strong">{formatMoney(f.contractTotal)}</td>
-        <td className="num">{formatMoney(f.perPaycheck)}<small>× {c.payCount}</small></td>
+        <td className="num">{f.payType === 'hourly' ? <>{formatMoney(f.rate)}<small>an hour{f.perPaycheck ? `, plus ${formatMoney(f.perPaycheck)}` : ''}</small></> : <>{formatMoney(f.perPaycheck)}<small>× {c.payCount}</small></>}</td>
         <td>
           <span className={`status-pill status-${PILL[c.status][0]}`}>{PILL[c.status][1]}</span>
           {c.status === 'offered' && <small className={staffSigned ? 'leave-warning' : ''}>{staffSigned ? 'Ready for the school to sign' : c.signBy ? `Sign by ${formatShortDate(c.signBy)}` : 'Waiting for staff member'}</small>}
@@ -258,7 +269,7 @@ function ContractRow({ contract: c, run, busy, setError, onEdit, onCopy, onRenew
       </tr>
       {open && (
         <tr className="contract-open"><td colSpan={6}>
-          <Figures figures={f} nonExempt={c.nonExempt} />
+          <Figures figures={f} />
           {c.agreedReason && <p className="muted-note">Reason for the agreed salary: {c.agreedReason}</p>}
           {c.periods.length > 0 && <p className="muted-note">Periods: {c.periods.map((p, i) => `${i + 1} ${p.type === 'Not assigned' ? '–' : p.description || p.type}`).join(', ')}</p>}
           {Object.keys(c.customSections).length > 0 && <p className="muted-note">Custom wording: {Object.keys(c.customSections).join(', ')}</p>}
@@ -273,7 +284,7 @@ function ContractRow({ contract: c, run, busy, setError, onEdit, onCopy, onRenew
             </>}
             {c.status === 'offered' && !staffSigned && button('Return to draft', () => post('status', { status: 'draft' }))}
             {c.status === 'signed' && button('Renew for next year', onRenew)}
-            {c.status === 'signed' && !c.appliedAt && button('Use for payroll', () => window.confirm(`Set ${c.employeeName}’s annual salary to ${formatMoney(f.annualTotal)} and FTE to ${formatFte(f.fte)} on the Payroll and Employees tabs? This takes effect right away.`) && post('apply'))}
+            {c.status === 'signed' && !c.appliedAt && button('Use for payroll', () => window.confirm(`Set ${c.employeeName} to ${PAY_TYPES[f.payType]}, ${f.payType === 'hourly' ? `${formatMoney(f.rate)} an hour${f.fixedAnnual ? ` plus ${formatMoney(f.fixedAnnual)} a year` : ''}` : `${formatMoney(f.annualTotal)} a year`}, ${formatFte(f.fte)} FTE on the Payroll and Employees tabs? This takes effect right away.`) && post('apply'))}
             {(c.status === 'signed' || c.status === 'offered') && button('End contract', () => window.confirm(`End this contract for ${c.employeeName}? You can then add a new one. This doesn’t change payroll.`) && post('status', { status: 'ended' }))}
             {c.status === 'ended' && button('Copy to a new draft', onCopy)}
           </div>
@@ -293,7 +304,7 @@ function ContractList({ data, run, busy, setError, showYear }) {
   const signed = contracts.filter((c) => c.status === 'signed')
   const blank = {
     employeeId: '', position: '', startDate: rules.contractStart, endDate: rules.contractEnd, fteMethod: 'full', workload: '', periods: [],
-    lane: '', experienceYears: 0, aide: false, medical: true, agreedSalary: '', agreedReason: '', stipends: [], daysWorked: '', payCount: 24,
+    lane: '', experienceYears: 0, aide: false, medical: true, payType: 'salary', hourlyRate: '', hoursPerWeek: '', weeksPerYear: '', fullLoad: '', agreedSalary: '', agreedReason: '', stipends: [], daysWorked: '', payCount: 24,
     templateId: templates.length === 1 ? templates[0].id : '', jobDescriptionId: '', customSections: {}, signBy: '', note: '',
   }
   async function renew(list) {
@@ -397,7 +408,7 @@ function Rules({ data, run, busy }) {
         <Field {...f} name="baseSalary" label="Starting salary" type="number" min="0" step="0.01" />
         <Field {...f} name="maxSteps" label="Most years counted" type="number" min="0" max="60" step="1" placeholder="No limit" />
       </div>
-      <p className="muted-note">Each level starts at the starting salary × its ratio, rounded up to $5, then adds its yearly step. Aides use the first level’s scale plus the aide amount for their own degree.</p>
+      <p className="muted-note">Each level starts at the starting salary × its ratio, rounded up to $5, then adds its yearly step. Aides use the first level’s scale plus the aide amount for their own degree, both × FTE.</p>
       <Rows items={form.lanes} onChange={(lanes) => change({ ...form, lanes })} noun="Education level" blank={{ name: '', ratio: 1, step: '', aideAddOn: 0 }}
         fields={[['ratio', 'Ratio', '0.0001'], ['step', 'Added per year', '0.01'], ['aideAddOn', 'Aide amount', '0.01']]} />
       <Scale rules={form} />

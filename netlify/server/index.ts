@@ -67,6 +67,7 @@ const publicEmployee = (person: Employee) => ({
   fullName: person.fullName,
   annualSalary: person.annualSalary,
   fte: person.fte,
+  hourlyRate: person.hourlyRate,
   active: person.active,
   nonExempt: person.nonExempt,
   // Added by an administrator but not invited yet, so they can't sign in to submit their own timecard.

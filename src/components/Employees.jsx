@@ -5,6 +5,7 @@ import {
   DEFAULT_INVITATION_TEMPLATE, EMPLOYEE_NAME_LIMIT, fillInvitationTemplate, INVITATION_EXPIRY_DAYS, INVITATION_MESSAGE_LIMIT,
   INVITATION_SENDER, INVITATION_SUBJECT_LIMIT,
 } from '../lib/invitation.js'
+import { PAY_TYPES } from '../lib/contracts.js'
 import { payrollTotals } from '../lib/pay.js'
 import { displayName, formatFte, formatMoney, formatSalary } from '../lib/format.js'
 import EmployeeProfile, { ExpiringCredentials } from './EmployeeProfile.jsx'
@@ -28,10 +29,12 @@ function EmployeeForm({ employee, onSave, onCancel, onDelete, busy }) {
   const [salary, setSalary] = useState(employee?.annualSalary ?? '')
   const [fte, setFte] = useState(fteToPercent(employee?.fte))
   const [active, setActive] = useState(employee?.active ?? true)
-  const [nonExempt, setNonExempt] = useState(employee?.nonExempt ?? true)
+  const [payType, setPayType] = useState(employee?.nonExempt === false ? 'exempt' : employee?.hourlyRate ? 'hourly' : 'salary')
+  const [rate, setRate] = useState(employee?.hourlyRate ?? '')
+  const isHourly = payType === 'hourly'
   const [writeInvite, setWriteInvite] = useState(true)
 
-  const hourly = payrollTotals([], { annualSalary: salary === '' ? null : Number(salary), fte: Number(fte) / 100 }).hourlyRate
+  const hourly = payrollTotals([], { annualSalary: salary === '' ? null : Number(salary), fte: Number(fte) / 100, hourlyRate: isHourly ? Number(rate) : null }).hourlyRate
 
   function submit(event) {
     event.preventDefault()
@@ -40,7 +43,8 @@ function EmployeeForm({ employee, onSave, onCancel, onDelete, busy }) {
       email,
       annualSalary: salary === '' ? null : Number(salary),
       fte: Number(fte) / 100,
-      nonExempt,
+      nonExempt: payType !== 'exempt',
+      hourlyRate: isHourly ? Number(rate) : null,
       ...(isNew ? {} : { active }),
     }, writeInvite)
   }
@@ -57,7 +61,20 @@ function EmployeeForm({ employee, onSave, onCancel, onDelete, busy }) {
           <input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@school.org" required />
         </label>
         <label className="stack-field">
-          <span>Annual salary</span>
+          <span>Pay type</span>
+          <select value={payType} onChange={(e) => setPayType(e.target.value)}>{Object.entries(PAY_TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+        </label>
+        {isHourly && (
+          <label className="stack-field">
+            <span>Hourly rate</span>
+            <span className="affix-input">
+              <span aria-hidden="true">$</span>
+              <input type="number" inputMode="decimal" min="0.01" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} required />
+            </span>
+          </label>
+        )}
+        <label className="stack-field">
+          <span>{isHourly ? 'Fixed yearly pay, if any' : 'Annual salary'}</span>
           <span className="affix-input">
             <span aria-hidden="true">$</span>
             <input type="number" inputMode="decimal" min="0" step="0.01" value={salary} onChange={(e) => setSalary(e.target.value)} placeholder="e.g. 40560" />
@@ -66,19 +83,16 @@ function EmployeeForm({ employee, onSave, onCancel, onDelete, busy }) {
         <label className="stack-field">
           <span>FTE</span>
           <span className="affix-input">
-            <input type="number" inputMode="decimal" min="1" max="150" step="0.1" value={fte} onChange={(e) => setFte(e.target.value)} required />
+            <input type="number" inputMode="decimal" min="1" max="150" step="1" value={fte} onChange={(e) => setFte(e.target.value)} required />
             <span aria-hidden="true">%</span>
           </span>
         </label>
       </div>
       <p className="muted-note">
-        Hourly rate for overtime: <strong>{hourly ? formatMoney(hourly) : '—'}</strong> (annual salary ÷ (2080 × FTE)).
+        Hourly rate for overtime: <strong>{hourly ? formatMoney(hourly) : '—'}</strong> ({isHourly ? 'hourly rate + fixed yearly pay' : 'annual salary'} ÷ (2080 × FTE)).
         {!isNew && employee.status !== 'not_invited' && ' Changing the email also changes the address they sign in with.'}
       </p>
-      <label className="check-field">
-        <input type="checkbox" checked={nonExempt} onChange={(e) => setNonExempt(e.target.checked)} />
-        <span>Non-exempt (enters weekly timecards and appears on the Payroll tab)</span>
-      </label>
+      <p className="muted-note">Non-Exempt employees enter weekly timecards, appear on the Payroll tab, and earn overtime after 40 hours worked in a week. Exempt employees do none of these.</p>
       <div className="employee-form-actions">
         {isNew ? (
           <label className="check-field">
@@ -401,7 +415,7 @@ export default function Employees({ onEnterTime }) {
                       <td className="num">{formatSalary(t.annualSalary)}</td>
                       <td className="num">{formatFte(employee.fte)}</td>
                       <td className="num">{formatMoney(t.hourlyRate)}</td>
-                      <td className="num">{formatMoney(t.regularPay)}</td>
+                      <td className="num">{t.isHourly ? 'By hours' : formatMoney(t.regularPay)}</td>
                       <td>
                         <span className={`status-pill ${employee.active ? status.className : 'status-open'}`}>{employee.active ? status.label : 'Inactive'}</span>
                         {employee.status === 'invited' && employee.invitedAt && (

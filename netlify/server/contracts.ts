@@ -5,7 +5,7 @@
 import { sql, type SQL } from "drizzle-orm";
 import { db } from "../../db/index.ts";
 import { agreementValues, customizeTemplate, fillAgreement } from "../../src/lib/agreement.js";
-import { assignedPeriods, calculateContract, FTE_METHODS, PERIOD_TYPES, renewContract } from "../../src/lib/contracts.js";
+import { assignedPeriods, calculateContract, FTE_METHODS, PAY_TYPES, PERIOD_TYPES, renewContract } from "../../src/lib/contracts.js";
 import { agreementPdf, signedPdf } from "../shared/agreement-pdf.ts";
 import { type AuthUser, HttpError, json, readBody, requireAdmin } from "../shared/auth.ts";
 import { day, number, pickYear, range, rows, text } from "./leave.ts";
@@ -104,6 +104,8 @@ const columns = sql`c.id, c.employee_id as "employeeId", coalesce(e.full_name, e
   c.fte_method as "fteMethod", c.workload::float8 as workload, c.periods, c.lane, c.aide, c.experience_years as "experienceYears",
   c.agreed_salary::float8 as "agreedSalary", c.agreed_reason as "agreedReason", c.medical, c.stipends, c.days_worked as "daysWorked",
   c.pay_count as "payCount", c.note, c.status, c.figures, c.signed_on::text as "signedOn", c.applied_at as "appliedAt",
+  c.pay_type as "payType", c.hourly_rate::float8 as "hourlyRate", c.hours_per_week::float8 as "hoursPerWeek",
+  c.weeks_per_year as "weeksPerYear", c.full_load::float8 as "fullLoad",
   c.sign_by::text as "signBy", c.custom_sections as "customSections", c.template_id as "templateId", c.job_description_id as "jobDescriptionId",
   c.document_id as "documentId", c.signed_file_id as "signedFileId", (select sha256 from files where id = c.document_id) as sha256`;
 const from = sql`from contracts c join employees e on e.id = c.employee_id`;
@@ -119,7 +121,8 @@ async function overview(url: URL) {
   const { years, year } = await pickYear(url);
   const rules = await rulesFor(db, year);
   const staff = await rows(sql`select e.id, coalesce(e.full_name, e.email) as name, coalesce(p.position, '') as position, coalesce(p.lane, '') as lane,
-    coalesce(p.experience_years, 0) as "experienceYears", coalesce(p.aide, false) as aide, p.job_description_id as "jobDescriptionId"
+    coalesce(p.experience_years, 0) as "experienceYears", coalesce(p.aide, false) as aide, coalesce(p.medical, true) as medical,
+    case when not e.non_exempt then 'exempt' when e.hourly_rate is not null then 'hourly' else 'salary' end as "payType", e.hourly_rate::float8 as "hourlyRate", p.job_description_id as "jobDescriptionId"
     from employees e left join employee_profiles p on p.employee_id = e.id where e.active order by 2`);
   const contracts = await rows(sql`select ${columns} ${from} where c.school_year_id = ${year.id} order by (c.status = 'ended'), 3, c.id desc`);
   const signatures = await rows(sql`select ${signatureColumns} from contract_signatures
@@ -146,13 +149,21 @@ async function saveContract(user: AuthUser, req: Request, id?: number) {
     type: PERIOD_TYPES.includes(p?.type) ? p.type : "Not assigned", description: text(p?.description, 80),
   }));
   if (method === "periods" && !assignedPeriods(periods)) throw new HttpError(400, "Assign at least one period.");
-  const workload = method === "full" ? 1 : method === "periods" ? assignedPeriods(periods)
-    : number(body.workload, method === "manual" ? "FTE" : "Hours", 0.01, method === "manual" ? 1.5 : method === "day" ? 24 : 80);
+  const typed = () => number(body.workload, method === "manual" ? "FTE" : "Hours", 0.01, method === "manual" ? 1.5 : method === "day" ? 24 : 80);
+  const workload = method === "full" ? 1 : method === "periods" ? assignedPeriods(periods) : Math.round(typed() * 100) / 100;
+  const payType = text(body.payType, 10);
+  if (!Object.hasOwn(PAY_TYPES, payType)) throw new HttpError(400, "Choose how this person is paid.");
+  const hourly = payType === "hourly";
   const values: Values = [
     ["position", position], ["start_date", start], ["end_date", end], ["fte_method", method], ["workload", workload], ["periods", jsonb(periods)],
     ["lane", text(body.lane, 80)], ["aide", body.aide === true],
     ["experience_years", whole(number(body.experienceYears || 0, "Years of service", 0, 60), "Years of service")],
-    ["agreed_salary", optional(body.agreedSalary, "Agreed salary", 0, 1_000_000)], ["agreed_reason", text(body.agreedReason)],
+    ["pay_type", payType],
+    ["hourly_rate", hourly ? optional(body.hourlyRate, "Hourly rate", 0.01, 1000) : null],
+    ["hours_per_week", hourly ? optional(body.hoursPerWeek, "Hours per week", 0.01, 80) : null],
+    ["weeks_per_year", hourly ? whole(optional(body.weeksPerYear, "Weeks per year", 1, 53), "Weeks per year") : null],
+    ["full_load", ["periods", "day", "hours"].includes(method) ? optional(body.fullLoad, "Full-time load", 0.01, 80) : null],
+    ["agreed_salary", hourly ? null : optional(body.agreedSalary, "Agreed salary", 0, 1_000_000)], ["agreed_reason", hourly ? "" : text(body.agreedReason)],
     ["medical", body.medical !== false], ["stipends", jsonb(list(body.stipends, "additional pay item", payItem))],
     ["days_worked", whole(optional(body.daysWorked, "Days on duty", 1, 366), "Days on duty")],
     ["pay_count", whole(number(body.payCount, "Number of paychecks", 1, 26), "Number of paychecks")],
@@ -195,6 +206,7 @@ async function renew(user: AuthUser, req: Request) {
       const values: Values = [
         ["employee_id", c.employeeId], ["school_year_id", next.id], ["position", c.position], ["start_date", c.startDate], ["end_date", c.endDate],
         ["fte_method", c.fteMethod], ["workload", c.workload], ["periods", jsonb(c.periods)], ["lane", c.lane], ["aide", c.aide],
+        ["pay_type", c.payType], ["hourly_rate", c.hourlyRate], ["hours_per_week", c.hoursPerWeek], ["weeks_per_year", c.weeksPerYear], ["full_load", c.fullLoad],
         ["experience_years", c.experienceYears], ["agreed_salary", c.agreedSalary], ["agreed_reason", c.agreedReason], ["medical", c.medical],
         ["stipends", jsonb(c.stipends)], ["pay_count", c.payCount], ["template_id", c.templateId], ["job_description_id", c.jobDescriptionId],
         ["custom_sections", jsonb(c.customSections)], ["renewed_from", contract.id], ["updated_by", user.email],
@@ -321,12 +333,13 @@ async function pdf(contract: any) {
   return fileResponse(data, fileName(contract, year, " (draft)"));
 }
 
-/** Copies a signed contract's yearly pay and FTE to the employee record that payroll reads. */
+/** Copies a signed contract's pay, FTE and exempt status to the employee record that payroll reads. */
 async function applyToPayroll(user: AuthUser, id: number) {
   await db.transaction(async (tx) => {
     const contract = await lockContract(tx, id);
     if (contract.status !== "signed") throw new HttpError(409, "The contract must be signed before it's used for payroll.");
-    await tx.execute(sql`update employees set annual_salary = ${contract.figures.annualTotal}, fte = ${contract.figures.fte} where id = ${contract.employeeId}`);
+    await tx.execute(sql`update employees set annual_salary = ${contract.figures.fixedAnnual || null}, hourly_rate = ${contract.figures.rate},
+      fte = ${contract.figures.fte}, non_exempt = ${contract.figures.payType !== "exempt"} where id = ${contract.employeeId}`);
     await tx.execute(sql`update contracts set applied_at = now(), applied_by = ${user.email} where id = ${id}`);
   });
 }
@@ -340,7 +353,8 @@ async function myContracts(user: AuthUser) {
   const found = await rows(sql`select c.id, c.position, c.status, c.start_date::text as "startDate", c.end_date::text as "endDate",
       c.sign_by::text as "signBy", c.signed_on::text as "signedOn", y.name as "yearName", f.sha256,
       (c.sign_by < ${schoolDay()}::date) as expired, (c.document_id is not null or c.signed_file_id is not null) as "hasFile",
-      c.pay_count as "payCount", (c.figures->>'fte')::float8 as fte, (c.figures->>'contractTotal')::float8 as total, (c.figures->>'perPaycheck')::float8 as paycheck
+      c.pay_count as "payCount", (c.figures->>'fte')::float8 as fte, (c.figures->>'contractTotal')::float8 as total, (c.figures->>'perPaycheck')::float8 as paycheck,
+      c.pay_type as "payType", c.hourly_rate::float8 as "hourlyRate"
     from contracts c join school_years y on y.id = c.school_year_id left join files f on f.id = c.document_id
     where c.employee_id = ${user.id} and (${visible}) order by c.start_date desc, c.id desc`);
   const signatures = await rows(sql`select ${signatureColumns} from contract_signatures
